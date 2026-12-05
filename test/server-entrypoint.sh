@@ -870,30 +870,36 @@ elif systemctl is-active --quiet nftables; then
 	fi
 else
 	echo "iptables mode, checking policy rules..."
+	# Match the rule scripts, which use iptables-nft when legacy iptables
+	# is not available in the kernel.
+	IPTABLES=iptables
+	if ! iptables -nL INPUT >/dev/null 2>&1 && command -v iptables-nft >/dev/null; then
+		IPTABLES=iptables-nft
+	fi
 	if [ "$ROUTE_INTERNET" = "y" ] || [ -n "$LOCAL_NETWORKS" ]; then
 		for _ in $(seq 1 10); do
-			iptables -t nat -L POSTROUTING -n | grep -q "$VPN_SUBNET_IPV4" && break
+			"$IPTABLES" -t nat -L POSTROUTING -n | grep -q "$VPN_SUBNET_IPV4" && break
 			sleep 1
 		done
-		if ! iptables -t nat -L POSTROUTING -n | grep -q "$VPN_SUBNET_IPV4"; then
+		if ! "$IPTABLES" -t nat -L POSTROUTING -n | grep -q "$VPN_SUBNET_IPV4"; then
 			echo "FAIL: Expected scoped NAT rule was not found"
-			iptables -t nat -L POSTROUTING -n -v
+			"$IPTABLES" -t nat -L POSTROUTING -n -v
 			exit 1
 		fi
 	fi
 	if [ "$ROUTE_INTERNET" = "y" ]; then
-		if iptables -S OPENVPN_INSTALL_FORWARD | grep -q -- "-d 10.0.0.0/8 -j REJECT"; then
+		if "$IPTABLES" -S OPENVPN_INSTALL_FORWARD | grep -q -- "-d 10.0.0.0/8 -j REJECT"; then
 			echo "PASS: iptables private-network isolation is configured"
 		else
 			echo "FAIL: iptables private-network isolation is missing"
-			iptables -S OPENVPN_INSTALL_FORWARD
+			"$IPTABLES" -S OPENVPN_INSTALL_FORWARD
 			exit 1
 		fi
-	elif ! iptables -S OPENVPN_INSTALL_FORWARD | grep -q -- "-A OPENVPN_INSTALL_FORWARD -j REJECT"; then
+	elif ! "$IPTABLES" -S OPENVPN_INSTALL_FORWARD | grep -q -- "-A OPENVPN_INSTALL_FORWARD -j REJECT"; then
 		echo "FAIL: iptables split-tunnel default reject is missing"
 		exit 1
 	fi
-	if [ "$CLIENT_TO_CLIENT" = "y" ] && ! iptables -S OPENVPN_INSTALL_FORWARD | grep -q -- "-d $VPN_SUBNET_IPV4/24 -j ACCEPT"; then
+	if [ "$CLIENT_TO_CLIENT" = "y" ] && ! "$IPTABLES" -S OPENVPN_INSTALL_FORWARD | grep -q -- "-d $VPN_SUBNET_IPV4/24 -j ACCEPT"; then
 		echo "FAIL: iptables client-to-client allow rule is missing"
 		exit 1
 	fi
