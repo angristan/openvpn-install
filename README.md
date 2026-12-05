@@ -79,14 +79,14 @@ The script supports these Linux distributions:
 | AlmaLinux >= 8      | ✅ 🤖   |
 | Amazon Linux 2023   | ✅ 🤖   |
 | Arch Linux          | ✅ 🤖   |
-| CentOS Stream >= 8  | ✅ 🤖   |
-| Debian >= 11        | ✅ 🤖   |
-| Fedora >= 40        | ✅ 🤖   |
+| CentOS Stream >= 9  | ✅ 🤖   |
+| Debian >= 12        | ✅ 🤖   |
+| Fedora >= 44        | ✅ 🤖   |
 | openSUSE Leap >= 16 | ✅ 🤖   |
 | openSUSE Tumbleweed | ✅ 🤖   |
 | Oracle Linux >= 8   | ✅ 🤖   |
 | Rocky Linux >= 8    | ✅ 🤖   |
-| Ubuntu >= 18.04     | ✅ 🤖   |
+| Ubuntu >= 22.04     | ✅ 🤖   |
 
 To be noted:
 

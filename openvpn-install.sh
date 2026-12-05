@@ -1975,9 +1975,9 @@ function checkOS() {
 
 		if [[ $ID == "debian" || $ID == "raspbian" ]]; then
 			# Debian testing and unstable do not set VERSION_ID.
-			if [[ -n ${VERSION_ID:-} && $VERSION_ID -lt 11 ]]; then
+			if [[ -n ${VERSION_ID:-} && $VERSION_ID -lt 12 ]]; then
 				log_warn "Your version of Debian is not supported."
-				log_info "However, if you're using Debian >= 11 or unstable/testing, you can continue at your own risk."
+				log_info "However, if you're using Debian >= 12 or unstable/testing, you can continue at your own risk."
 				until [[ $CONTINUE =~ (y|n) ]]; do
 					read -rp "Continue? [y/n]: " -e CONTINUE
 				done
@@ -1988,9 +1988,9 @@ function checkOS() {
 		elif [[ $ID == "ubuntu" ]]; then
 			OS="ubuntu"
 			MAJOR_UBUNTU_VERSION=$(echo "$VERSION_ID" | cut -d '.' -f1)
-			if [[ $MAJOR_UBUNTU_VERSION -lt 18 ]]; then
+			if [[ $MAJOR_UBUNTU_VERSION -lt 22 ]]; then
 				log_warn "Your version of Ubuntu is not supported."
-				log_info "However, if you're using Ubuntu >= 18.04 or beta, you can continue at your own risk."
+				log_info "However, if you're using Ubuntu >= 22.04 or beta, you can continue at your own risk."
 				until [[ $CONTINUE =~ (y|n) ]]; do
 					read -rp "Continue? [y/n]: " -e CONTINUE
 				done
@@ -2309,6 +2309,9 @@ function installUnbound() {
 		echo '    hide-version: yes'
 		echo '    harden-glue: yes'
 		echo '    harden-dnssec-stripped: yes'
+		# Fedora, RHEL and openSUSE enable this experimental option by default.
+		# It makes DNSSEC validation fail for random domains (SERVFAIL).
+		echo '    harden-referral-path: no'
 		echo ''
 		echo '    # Performance optimizations'
 		echo '    prefetch: yes'
@@ -2340,6 +2343,16 @@ function installUnbound() {
 			echo '    control-enable: no'
 		fi
 	} >/etc/unbound/unbound.conf.d/openvpn.conf
+
+	# On openSUSE, unbound.service runs unbound-anchor before starting, and
+	# unbound-anchor exits with 1 when it updates the trust anchor file. This
+	# makes the first start fail. Update the file beforehand so it succeeds.
+	if [[ $OS == "opensuse" ]] && command -v unbound-anchor >/dev/null; then
+		_log_to_file "[CMD] unbound-anchor -a /var/lib/unbound/root.key"
+		unbound-anchor -a /var/lib/unbound/root.key -c /etc/unbound/icannbundle.pem -R >/dev/null 2>&1 || true
+		chown unbound:unbound /var/lib/unbound/root.key 2>/dev/null || true
+		chmod 644 /var/lib/unbound/root.key 2>/dev/null || true
+	fi
 
 	run_cmd "Enabling Unbound service" systemctl enable unbound
 	run_cmd "Starting Unbound service" systemctl restart unbound

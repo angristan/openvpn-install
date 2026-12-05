@@ -22,31 +22,29 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - name: ubuntu-18.04
-            image: ubuntu:18.04
-          - name: ubuntu-20.04
-            image: ubuntu:20.04
           - name: ubuntu-22.04
             image: ubuntu:22.04
           - name: ubuntu-24.04
             image: ubuntu:24.04
             policy_e2e: deny
-          - name: ubuntu-25.10
-            image: ubuntu:25.10
-          - name: debian-11
-            image: debian:11
+          - name: ubuntu-26.04
+            image: ubuntu:26.04
+          - name: ubuntu-26.10
+            image: ubuntu:26.10
           - name: debian-12
             image: debian:12
+          - name: debian-13
+            image: debian:13
           - name: debian-sid
             image: debian:sid
           - name: centos-stream-9
             image: quay.io/centos/centos:stream9
           - name: centos-stream-10
             image: quay.io/centos/centos:stream10
-          - name: fedora-42
-            image: fedora:42
-          - name: fedora-43
-            image: fedora:43
+          - name: fedora-44
+            image: fedora:44
+          - name: fedora-45
+            image: fedora:45
           - name: rocky-8
             image: rockylinux/rockylinux:8
           - name: rocky-9
@@ -63,6 +61,8 @@ jobs:
             image: archlinux:latest
           - name: opensuse-leap-16.0
             image: opensuse/leap:16.0
+          - name: opensuse-leap-16.1
+            image: opensuse/leap:16.1
           - name: opensuse-tumbleweed
             image: opensuse/tumbleweed
           - name: oraclelinux-8
@@ -96,8 +96,8 @@ jobs:
               key_file: tls-auth.key
           # Test firewalld support on Fedora
           - os:
-              name: fedora-42-firewalld
-              image: fedora:42
+              name: fedora-45-firewalld
+              image: fedora:45
               enable_firewalld: true
               policy_e2e: deny
             tls:
@@ -106,8 +106,8 @@ jobs:
               key_file: tls-crypt-v2.key
           # Test nftables support on Debian
           - os:
-              name: debian-12-nftables
-              image: debian:12
+              name: debian-13-nftables
+              image: debian:13
               enable_nftables: true
               policy_e2e: deny
             tls:
@@ -145,8 +145,8 @@ jobs:
               sig: crypt-v2
               key_file: tls-crypt-v2.key
           - os:
-              name: fedora-42-firewalld-access-policy
-              image: fedora:42
+              name: fedora-45-firewalld-access-policy
+              image: fedora:45
               enable_firewalld: true
               route_internet: n
               client_to_client: y
@@ -157,8 +157,8 @@ jobs:
               sig: crypt-v2
               key_file: tls-crypt-v2.key
           - os:
-              name: debian-12-nftables-access-policy
-              image: debian:12
+              name: debian-13-nftables-access-policy
+              image: debian:13
               enable_nftables: true
               route_internet: n
               client_to_client: y
