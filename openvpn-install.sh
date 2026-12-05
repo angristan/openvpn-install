@@ -1975,9 +1975,9 @@ function checkOS() {
 
 		if [[ $ID == "debian" || $ID == "raspbian" ]]; then
 			# Debian testing and unstable do not set VERSION_ID.
-			if [[ -n ${VERSION_ID:-} && $VERSION_ID -lt 11 ]]; then
+			if [[ -n ${VERSION_ID:-} && $VERSION_ID -lt 12 ]]; then
 				log_warn "Your version of Debian is not supported."
-				log_info "However, if you're using Debian >= 11 or unstable/testing, you can continue at your own risk."
+				log_info "However, if you're using Debian >= 12 or unstable/testing, you can continue at your own risk."
 				until [[ $CONTINUE =~ (y|n) ]]; do
 					read -rp "Continue? [y/n]: " -e CONTINUE
 				done
@@ -1988,9 +1988,9 @@ function checkOS() {
 		elif [[ $ID == "ubuntu" ]]; then
 			OS="ubuntu"
 			MAJOR_UBUNTU_VERSION=$(echo "$VERSION_ID" | cut -d '.' -f1)
-			if [[ $MAJOR_UBUNTU_VERSION -lt 18 ]]; then
+			if [[ $MAJOR_UBUNTU_VERSION -lt 22 ]]; then
 				log_warn "Your version of Ubuntu is not supported."
-				log_info "However, if you're using Ubuntu >= 18.04 or beta, you can continue at your own risk."
+				log_info "However, if you're using Ubuntu >= 22.04 or beta, you can continue at your own risk."
 				until [[ $CONTINUE =~ (y|n) ]]; do
 					read -rp "Continue? [y/n]: " -e CONTINUE
 				done
@@ -2309,6 +2309,9 @@ function installUnbound() {
 		echo '    hide-version: yes'
 		echo '    harden-glue: yes'
 		echo '    harden-dnssec-stripped: yes'
+		# Fedora, RHEL and openSUSE enable this experimental option by default.
+		# It makes DNSSEC validation fail for random domains (SERVFAIL).
+		echo '    harden-referral-path: no'
 		echo ''
 		echo '    # Performance optimizations'
 		echo '    prefetch: yes'
@@ -2340,6 +2343,16 @@ function installUnbound() {
 			echo '    control-enable: no'
 		fi
 	} >/etc/unbound/unbound.conf.d/openvpn.conf
+
+	# On openSUSE, unbound.service runs unbound-anchor before starting, and
+	# unbound-anchor exits with 1 when it updates the trust anchor file. This
+	# makes the first start fail. Update the file beforehand so it succeeds.
+	if [[ $OS == "opensuse" ]] && command -v unbound-anchor >/dev/null; then
+		_log_to_file "[CMD] unbound-anchor -a /var/lib/unbound/root.key"
+		unbound-anchor -a /var/lib/unbound/root.key -c /etc/unbound/icannbundle.pem -R >/dev/null 2>&1 || true
+		chown unbound:unbound /var/lib/unbound/root.key 2>/dev/null || true
+		chmod 644 /var/lib/unbound/root.key 2>/dev/null || true
+	fi
 
 	run_cmd "Enabling Unbound service" systemctl enable unbound
 	run_cmd "Starting Unbound service" systemctl restart unbound
@@ -3066,7 +3079,7 @@ function installOpenVPN() {
 		elif [[ $OS == 'amzn2023' ]]; then
 			run_cmd_fatal "Installing OpenVPN" dnf install -y openvpn iptables openssl ca-certificates curl tar bind-utils socat
 		elif [[ $OS == 'fedora' ]]; then
-			run_cmd_fatal "Installing OpenVPN" dnf install -y openvpn iptables openssl ca-certificates curl tar bind-utils socat policycoreutils-python-utils
+			run_cmd_fatal "Installing OpenVPN" dnf install -y openvpn iptables-nft openssl ca-certificates curl tar bind-utils socat policycoreutils-python-utils
 		elif [[ $OS == 'opensuse' ]]; then
 			run_cmd_fatal "Installing OpenVPN" zypper install -y openvpn iptables openssl ca-certificates curl tar bind-utils socat
 		elif [[ $OS == 'arch' ]]; then
@@ -3670,6 +3683,15 @@ verb 3"
 
 		if [[ $CLIENT_TO_CLIENT == 'y' ]]; then
 			run_cmd_fatal "Allowing firewalld intra-zone forwarding" firewall-cmd --permanent --zone=openvpn-install --add-forward
+			# With DCO, traffic between clients goes through the kernel's forward
+			# path. The policy also applies to traffic that stays in the zone and
+			# drops it unless the VPN subnet is accepted explicitly.
+			if [[ $CLIENT_IPV4 == 'y' ]]; then
+				run_cmd_fatal "Allowing IPv4 client-to-client traffic" firewall-cmd --permanent --policy=openvpn-egress --add-rich-rule="rule priority=\"-300\" family=\"ipv4\" destination address=\"$VPN_SUBNET_IPV4/24\" accept"
+			fi
+			if [[ $CLIENT_IPV6 == 'y' ]]; then
+				run_cmd_fatal "Allowing IPv6 client-to-client traffic" firewall-cmd --permanent --policy=openvpn-egress --add-rich-rule="rule priority=\"-300\" family=\"ipv6\" destination address=\"${VPN_SUBNET_IPV6}/112\" accept"
+			fi
 		fi
 
 		run_cmd_fatal "Reloading firewalld" firewall-cmd --reload
@@ -3774,10 +3796,23 @@ verb 3"
 		# Use iptables for systems without firewalld or nftables
 		run_cmd_fatal "Creating iptables directory" mkdir -p /etc/iptables
 
+		# Recent kernels can be built without legacy iptables support, which
+		# `iptables` still uses on some systems. When it can't reach the
+		# kernel, make the rule scripts use the nftables-based commands.
+		local iptables_wrappers=""
+		if ! iptables -nL INPUT >/dev/null 2>&1 && command -v iptables-nft >/dev/null; then
+			log_info "Legacy iptables is not available, using iptables-nft"
+			iptables_wrappers='iptables() { iptables-nft "$@"; }
+ip6tables() { ip6tables-nft "$@"; }'
+		fi
+
 		# Dedicated chains enforce the same policy for userspace and DCO traffic.
 		{
 			echo "#!/bin/sh"
 			echo "set -eu"
+			if [[ -n $iptables_wrappers ]]; then
+				echo "$iptables_wrappers"
+			fi
 			echo "if iptables -nL OPENVPN_INSTALL_FORWARD >/dev/null 2>&1; then"
 			echo "  echo 'iptables chain OPENVPN_INSTALL_FORWARD already exists' >&2"
 			echo "  exit 1"
@@ -3794,6 +3829,9 @@ verb 3"
 		{
 			echo "#!/bin/sh"
 			echo "set -u"
+			if [[ -n $iptables_wrappers ]]; then
+				echo "$iptables_wrappers"
+			fi
 			echo 'remove_rule() { "$@" 2>/dev/null || true; }'
 		} >/etc/iptables/rm-openvpn-rules.sh
 

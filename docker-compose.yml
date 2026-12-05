@@ -11,7 +11,7 @@ services:
     container_name: openvpn-server
     hostname: openvpn-server
     privileged: true
-    cgroupns: host
+    cgroup: host
     devices:
       - /dev/net/tun:/dev/net/tun
     environment:
