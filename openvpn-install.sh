@@ -4210,6 +4210,26 @@ function writeClientConfig() {
 	GENERATED_CONFIG_PATH="$clientFilePath"
 }
 
+# Prints a client's certificate, or nothing if the client has none
+function clientCertificate() {
+	awk '/BEGIN/,/END CERTIFICATE/' "/etc/openvpn/server/easy-rsa/pki/issued/$1.crt" 2>/dev/null
+}
+
+# Removes <client>.ovpn from /root and home directories when the file contains
+# the given certificate, so only files this script generated are removed.
+# Another .ovpn file with the same name, such as a VPN provider's, stays.
+# Usage: removeClientConfigFiles <client_name> <certificate>
+function removeClientConfigFiles() {
+	local client="$1" cert="$2" file
+	[[ -n $cert ]] || return 0
+	for file in "/root/$client.ovpn" /home/*/"$client.ovpn"; do
+		# Skip symlinks, which could point the check at another file
+		if [[ -f $file && ! -L $file && $(<"$file") == *"$cert"* ]]; then
+			run_cmd "Removing $file" rm -f "$file"
+		fi
+	done
+}
+
 # Helper function to regenerate the CRL after certificate changes
 function regenerateCRL() {
 	export EASYRSA_CRL_DAYS=$DEFAULT_CRL_VALIDITY_DURATION_DAYS
@@ -4832,6 +4852,10 @@ function revokeClient() {
 		auth_mode=$(cat AUTH_MODE_GENERATED)
 	fi
 
+	# Read the certificate before Easy-RSA moves it out of pki/issued
+	local client_cert
+	client_cert=$(clientCertificate "$CLIENT")
+
 	log_info "Revoking certificate for $CLIENT..."
 
 	if [[ $auth_mode == "pki" ]]; then
@@ -4854,8 +4878,7 @@ function revokeClient() {
 		fi
 	fi
 
-	run_cmd "Removing client config from /home" find /home/ -maxdepth 2 -name "$CLIENT.ovpn" -delete
-	run_cmd "Removing client config from /root" rm -f "/root/$CLIENT.ovpn"
+	removeClientConfigFiles "$CLIENT" "$client_cert"
 	run_cmd "Removing IP assignment" sed -i "/^$CLIENT,.*/d" /etc/openvpn/server/ipp.txt
 
 	# Disconnect the client if currently connected
@@ -5274,8 +5297,12 @@ function removeOpenVPN() {
 		fi
 
 		# Cleanup
-		run_cmd "Removing client configs from /home" find /home/ -maxdepth 2 -name "*.ovpn" -delete
-		run_cmd "Removing client configs from /root" find /root/ -maxdepth 1 -name "*.ovpn" -delete
+		local cert_file client
+		for cert_file in /etc/openvpn/server/easy-rsa/pki/issued/*.crt; do
+			[[ -f $cert_file ]] || continue
+			client=$(basename "$cert_file" .crt)
+			removeClientConfigFiles "$client" "$(clientCertificate "$client")"
+		done
 		run_cmd "Removing /etc/openvpn" rm -rf /etc/openvpn
 		run_cmd "Removing OpenVPN docs" rm -rf /usr/share/doc/openvpn*
 		run_cmd "Removing sysctl config" rm -f /etc/sysctl.d/99-openvpn.conf

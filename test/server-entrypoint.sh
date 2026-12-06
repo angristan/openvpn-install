@@ -1132,10 +1132,27 @@ fi
 
 echo "=== Server Status Tests PASSED ==="
 
+# Another user's .ovpn file with the same name, which revoke must keep
+mkdir -p /home/otheruser
+printf 'client\nremote vpn.example.com 1194\n' >"/home/otheruser/$REVOKE_CLIENT.ovpn"
+
 # Now revoke the certificate (this should auto-disconnect the client via management interface)
 echo "Revoking certificate for '$REVOKE_CLIENT' (should auto-disconnect client)..."
 REVOKE_OUTPUT="/tmp/revoke-output.log"
 (bash /opt/openvpn-install.sh client revoke "$REVOKE_CLIENT" --force) 2>&1 | tee "$REVOKE_OUTPUT" || true
+
+if [ -e "/root/$REVOKE_CLIENT.ovpn" ]; then
+	echo "FAIL: Revoke kept the generated /root/$REVOKE_CLIENT.ovpn"
+	exit 1
+fi
+echo "PASS: Revoke removed the generated client config"
+if [ -f "/home/otheruser/$REVOKE_CLIENT.ovpn" ]; then
+	echo "PASS: Revoke kept another .ovpn file with the same name"
+	rm -rf /home/otheruser
+else
+	echo "FAIL: Revoke removed /home/otheruser/$REVOKE_CLIENT.ovpn, which it did not generate"
+	exit 1
+fi
 
 if grep -q "Certificate for client $REVOKE_CLIENT revoked" "$REVOKE_OUTPUT"; then
 	echo "PASS: Certificate for '$REVOKE_CLIENT' revoked successfully"
