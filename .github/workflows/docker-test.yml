@@ -371,6 +371,10 @@ jobs:
         if: always()
         run: docker logs openvpn-server 2>&1 || true
 
+      - name: Show server test results
+        if: always()
+        run: docker exec openvpn-server journalctl -u openvpn-test.service --no-pager -o cat 2>&1 | grep -E "^(PASS|FAIL|SKIP):" || true
+
       - name: Show systemd journal logs
         if: always()
         run: |
