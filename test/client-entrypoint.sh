@@ -48,6 +48,17 @@ tun_has_ipv4() {
 	ip addr show tun0 2>/dev/null | grep -q "inet "
 }
 
+openvpn_stopped() {
+	! pgrep -x openvpn >/dev/null && ! ip link show tun0 >/dev/null 2>&1
+}
+
+# Stop the VPN client and wait until tun0 is gone. With DCO, the kernel can
+# keep the old interface up for a moment after OpenVPN exits.
+stop_openvpn() {
+	pkill openvpn 2>/dev/null || true
+	wait_until "OpenVPN client to stop" 30 1 openvpn_stopped
+}
+
 wait_for_tun_ipv4() {
 	local description="$1"
 	local log_file="$2"
@@ -99,7 +110,7 @@ wait_for_revoked_reconnect_rejected() {
 	local elapsed=0
 
 	while [ "$elapsed" -le "$timeout" ]; do
-		if tun_has_ipv4; then
+		if [ -f "$log_file" ] && grep -q "Initialization Sequence Completed" "$log_file"; then
 			echo "FAIL: Connection succeeded with revoked certificate!"
 			cat "$log_file" 2>/dev/null || true
 			exit 1
@@ -343,8 +354,7 @@ echo "=== Waiting for post-renewal config ==="
 wait_for_file /shared/renewal-config-ready "renewal config"
 
 echo "Renewal config ready, reconnecting..."
-pkill openvpn || true
-sleep 2
+stop_openvpn || exit 1
 
 openvpn --config /shared/client.ovpn --daemon --log /var/log/openvpn-renewal.log
 
@@ -389,8 +399,7 @@ echo "Revoke test client config found!"
 
 # Disconnect current VPN (testclient) before connecting with revoke test client
 echo "Disconnecting current VPN connection..."
-pkill openvpn || true
-sleep 2
+stop_openvpn || exit 1
 
 # Connect with revoke test client
 echo "Connecting with '$REVOKE_CLIENT' certificate..."
@@ -415,9 +424,7 @@ echo "Waiting for server to revoke certificate and disconnect us..."
 if wait_until "server to revoke and disconnect client" "$WAIT_TIMEOUT_REVOKE" 1 gateway_unreachable; then
 	echo "Disconnect detected: cannot ping VPN gateway"
 	echo "PASS: Client was auto-disconnected by revoke"
-	# Kill openvpn process to clean up
-	pkill openvpn 2>/dev/null || true
-	sleep 1
+	stop_openvpn || exit 1
 else
 	echo "FAIL: Client was not disconnected within 60 seconds"
 	exit 1
@@ -519,8 +526,7 @@ echo "Passphrase test client config found!"
 
 # Disconnect current VPN before connecting with passphrase client
 echo "Disconnecting current VPN connection..."
-pkill openvpn || true
-sleep 2
+stop_openvpn || exit 1
 
 # Connect with passphrase-protected client using --askpass
 echo "Connecting with '$PASSPHRASE_CLIENT' certificate (passphrase-protected)..."

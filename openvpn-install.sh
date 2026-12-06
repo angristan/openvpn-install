@@ -2315,7 +2315,11 @@ function installUnbound() {
 		echo ''
 		echo '    # Performance optimizations'
 		echo '    prefetch: yes'
-		echo '    use-caps-for-id: yes'
+		# After three timeouts for a query, this experimental option re-asks
+		# each nameserver and returns SERVFAIL unless all replies are identical.
+		# Names that return a different address on each query, such as
+		# github.com, then fail.
+		echo '    use-caps-for-id: no'
 		echo '    qname-minimisation: yes'
 		echo ''
 		echo '    # Allow binding before tun interface exists'
