@@ -114,6 +114,15 @@ jobs:
               name: tls-crypt-v2
               sig: crypt-v2
               key_file: tls-crypt-v2.key
+          # Fedora's nftables service loads /etc/sysconfig/nftables.conf
+          - os:
+              name: fedora-44-nftables
+              image: fedora:44
+              enable_nftables: true
+            tls:
+              name: tls-crypt-v2
+              sig: crypt-v2
+              key_file: tls-crypt-v2.key
           # Test IPv6 dual-stack support on Ubuntu
           - os:
               name: ubuntu-24.04-dual-stack

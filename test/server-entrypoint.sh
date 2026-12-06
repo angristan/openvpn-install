@@ -924,12 +924,14 @@ elif systemctl is-active --quiet nftables; then
 		echo "FAIL: nftables split-tunnel default drop is missing"
 		exit 1
 	fi
-	# Verify include in nftables.conf
-	if grep -q 'include.*/etc/nftables/openvpn.nft' /etc/nftables.conf; then
-		echo "PASS: OpenVPN rules included in nftables.conf"
+	# The rules must be in the file that nftables.service loads at boot
+	NFTABLES_CONF=$(systemctl show -p ExecStart --value nftables | grep -oE -- '-f [^ ;]+' | tail -n 1 | cut -d' ' -f2)
+	if grep -q 'include.*/etc/nftables/openvpn.nft' "$NFTABLES_CONF"; then
+		echo "PASS: OpenVPN rules included in $NFTABLES_CONF"
 	else
-		echo "FAIL: OpenVPN rules not included in nftables.conf"
-		cat /etc/nftables.conf 2>&1 || true
+		echo "FAIL: OpenVPN rules not included in ${NFTABLES_CONF:-the nftables.service config}"
+		systemctl show -p ExecStart --value nftables
+		cat "$NFTABLES_CONF" 2>&1 || true
 		exit 1
 	fi
 else
