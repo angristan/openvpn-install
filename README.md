@@ -685,10 +685,9 @@ DCO was merged into the Linux kernel 6.16 (April 2025).
 
 - OpenVPN 2.7+ with the `ovpn` kernel module, built into Linux 6.16+ or installed from [ovpn-backports](https://github.com/OpenVPN/ovpn-backports) on older kernels
 - Or OpenVPN 2.6 with the older out-of-tree `ovpn-dco` module
-- UDP protocol (TCP is not supported)
 - AEAD cipher (`AES-128-GCM`, `AES-256-GCM`, or `CHACHA20-POLY1305`)
 
-The script's default settings (AES-128-GCM, UDP) are DCO-compatible. When DCO is available and the configuration is compatible, OpenVPN will automatically use it for improved performance.
+The script's default cipher (AES-128-GCM) is DCO-compatible. On Linux, DCO works with both UDP and TCP. When DCO is available and the configuration is compatible, OpenVPN will automatically use it for improved performance.
 
 **Note:** DCO must be supported on both the server and the client for full acceleration. Client support is available in OpenVPN 2.6+ (Linux, Windows, FreeBSD) and OpenVPN Connect 3.4+ (Windows). macOS does not currently support DCO, but clients can still connect to DCO-enabled servers with partial performance benefits on the server-side.
 

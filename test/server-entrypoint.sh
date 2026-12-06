@@ -103,6 +103,8 @@ export VPN_GATEWAY
 # Access policy configuration
 ROUTE_INTERNET="${ROUTE_INTERNET:-y}"
 CLIENT_TO_CLIENT="${CLIENT_TO_CLIENT:-n}"
+# PROTOCOL: udp or tcp
+PROTOCOL="${PROTOCOL:-udp}"
 LOCAL_NETWORKS="${LOCAL_NETWORKS:-}"
 POLICY_E2E="${POLICY_E2E:-}"
 
@@ -139,6 +141,7 @@ INSTALL_CMD+=(--dns unbound)
 INSTALL_CMD+=(--subnet-ipv4 "$VPN_SUBNET_IPV4")
 INSTALL_CMD+=(--mtu 1400)
 INSTALL_CMD+=(--client testclient)
+INSTALL_CMD+=(--protocol "$PROTOCOL")
 
 if [ "$ROUTE_INTERNET" = "n" ]; then
 	INSTALL_CMD+=(--no-route-internet)
