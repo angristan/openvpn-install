@@ -45,8 +45,16 @@ RUN if command -v apt-get >/dev/null; then \
         && zypper clean -a; \
     fi
 
-# Download packages in parallel when the installer runs dnf
-RUN if [ -f /etc/dnf/dnf.conf ]; then echo "max_parallel_downloads=10" >> /etc/dnf/dnf.conf; fi
+# Download packages in parallel when the installer runs dnf.
+# Skip kmod-ovpn: the container runs on the host kernel, so building the
+# DCO module with DKMS and regenerating the initramfs is wasted time.
+RUN if [ -f /etc/dnf/dnf.conf ]; then \
+        printf '%s\n' "max_parallel_downloads=10" "excludepkgs=kmod-ovpn" >> /etc/dnf/dnf.conf; \
+    fi
+
+# Nothing configures systemd-networkd in the container, so its wait-online
+# service would delay network-online.target (and OpenVPN) by 2 minutes
+RUN systemctl mask systemd-networkd-wait-online.service
 
 # Enable firewalld if requested (must be done after systemd is available)
 RUN if [ "$ENABLE_FIREWALLD" = "y" ] && command -v firewall-cmd >/dev/null; then \
