@@ -5,6 +5,7 @@ echo "=== OpenVPN Server Container ==="
 
 /opt/test/interactive-install-routing.sh /opt/openvpn-install.sh
 /opt/test/local-network-detection.sh /opt/openvpn-install.sh
+/opt/test/ipv6-router-advertisement.sh /opt/openvpn-install.sh
 
 # With VERBOSE=1, run_cmd pipes the command's output through tee. It must still
 # return the command's exit status, not tee's.
