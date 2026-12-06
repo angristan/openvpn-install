@@ -2234,6 +2234,22 @@ function ipv6RouterAdvertisementSysctl() {
 	done
 }
 
+# Prints the file that nftables.service loads: /etc/nftables.conf on Debian and
+# Arch, /etc/sysconfig/nftables.conf on Fedora and RHEL, and
+# /etc/nftables/rules/main.nft on openSUSE. Reads it from the unit's ExecStart,
+# which also covers overrides.
+function nftablesConfigFile() {
+	local exec_start
+	exec_start=$(systemctl cat nftables 2>/dev/null | grep '^ExecStart=.' | tail -n 1)
+	local file_option='-f[[:space:]]+([^[:space:];"'\'']+)'
+	local include_statement='include[[:space:]]+"([^"]+)"'
+	if [[ $exec_start =~ $file_option || $exec_start =~ $include_statement ]]; then
+		echo "${BASH_REMATCH[1]}"
+	else
+		echo /etc/nftables.conf
+	fi
+}
+
 function installOpenVPNRepo() {
 	log_info "Setting up official OpenVPN repository..."
 
@@ -3898,8 +3914,13 @@ verb 3"
 			} >>/etc/nftables/openvpn.nft
 		fi
 
-		if ! grep -q 'include.*/etc/nftables/openvpn.nft' /etc/nftables.conf; then
-			run_cmd_fatal "Adding include to nftables.conf" sh -c 'echo "include \"/etc/nftables/openvpn.nft\"" >> /etc/nftables.conf'
+		# Load the rules at boot from the file that nftables.service reads
+		local nftables_conf
+		nftables_conf=$(nftablesConfigFile)
+		if ! grep -qs 'include.*/etc/nftables/openvpn.nft' "$nftables_conf"; then
+			log_info "Adding the OpenVPN rules to $nftables_conf"
+			run_cmd_fatal "Creating nftables config directory" mkdir -p "$(dirname "$nftables_conf")"
+			echo 'include "/etc/nftables/openvpn.nft"' >>"$nftables_conf" || log_fatal "Failed to update $nftables_conf"
 		fi
 		run_cmd_fatal "Reloading nftables" systemctl reload nftables
 	else
@@ -5257,7 +5278,13 @@ function removeOpenVPN() {
 			nft delete table inet openvpn 2>/dev/null || true
 			nft delete table ip openvpn-nat 2>/dev/null || true
 			nft delete table ip6 openvpn-nat 2>/dev/null || true
-			run_cmd "Removing include from nftables.conf" sed -i '/include.*openvpn\.nft/d' /etc/nftables.conf
+			# Older versions always used /etc/nftables.conf
+			local nftables_conf
+			for nftables_conf in "$(nftablesConfigFile)" /etc/nftables.conf; do
+				if [[ -f $nftables_conf ]]; then
+					run_cmd "Removing include from $nftables_conf" sed -i '/include.*openvpn\.nft/d' "$nftables_conf"
+				fi
+			done
 			run_cmd "Removing nftables rules file" rm -f /etc/nftables/openvpn.nft
 		elif [[ $has_policy_manifest == 'y' && $FIREWALL_BACKEND == 'iptables' && -f /etc/systemd/system/iptables-openvpn.service ]] || [[ $has_policy_manifest == 'n' && -f /etc/systemd/system/iptables-openvpn.service ]]; then
 			# iptables was used
