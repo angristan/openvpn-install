@@ -246,7 +246,8 @@ show_install_help() {
 			--tls-version-min <ver>  Minimum TLS version: 1.2 or 1.3 (default: 1.2)
 			--tls-ciphersuites <list>  TLS 1.3 cipher suites, colon-separated
 			--tls-groups <list>   Key exchange groups, colon-separated
-				(default: X25519:prime256v1:secp384r1:secp521r1)
+				(default: X25519:prime256v1:secp384r1:secp521r1,
+				with X25519MLKEM768 first on OpenSSL 3.5+)
 			--hmac <alg>          HMAC algorithm: SHA256, SHA384, SHA512 (default: SHA256)
 			--tls-sig <mode>      TLS mode: crypt-v2, crypt, auth (default: crypt-v2)
 			--auth-mode <mode>    Auth mode: pki, fingerprint (default: pki)
@@ -505,6 +506,7 @@ readonly TLS13_OPTIONS=("all" "aes-256-only" "aes-128-only" "chacha20-only")
 
 # TLS groups options
 readonly TLS_GROUPS_OPTIONS=("all" "x25519-only" "nist-only")
+readonly DEFAULT_TLS_GROUPS="X25519:prime256v1:secp384r1:secp521r1"
 
 # =============================================================================
 # Set Installation Defaults
@@ -536,7 +538,7 @@ set_installation_defaults() {
 	RSA_KEY_SIZE="${RSA_KEY_SIZE:-2048}"
 	TLS_VERSION_MIN="${TLS_VERSION_MIN:-1.2}"
 	TLS13_CIPHERSUITES="${TLS13_CIPHERSUITES:-TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256}"
-	TLS_GROUPS="${TLS_GROUPS:-X25519:prime256v1:secp384r1:secp521r1}"
+	TLS_GROUPS="${TLS_GROUPS:-$DEFAULT_TLS_GROUPS}"
 	HMAC_ALG="${HMAC_ALG:-SHA256}"
 	TLS_SIG="${TLS_SIG:-crypt-v2}"
 	AUTH_MODE="${AUTH_MODE:-pki}"
@@ -2140,38 +2142,40 @@ function openvpnVersionAtLeast() {
 	return 1
 }
 
-# Check if kernel version is at least the specified version
-# Usage: kernelVersionAtLeast "6.16"
+# Check if the OpenSSL library that OpenVPN uses is at least the specified version
+# Usage: openvpnOpenSSLVersionAtLeast "3.5"
 # Returns 0 if version is >= specified, 1 otherwise
-function kernelVersionAtLeast() {
+function openvpnOpenSSLVersionAtLeast() {
 	local required_version="$1"
-	local kernel_version
+	local openssl_version
 
-	kernel_version=$(uname -r | cut -d'-' -f1)
-	if [[ -z "$kernel_version" ]]; then
+	# openvpn --version prints e.g. "library versions: OpenSSL 3.5.5 27 Jan 2026, LZO 2.10"
+	openssl_version=$(openvpn --version 2>/dev/null | sed -n 's/^library versions: OpenSSL \([0-9.]*\).*/\1/p')
+	if [[ -z "$openssl_version" ]]; then
 		return 1
 	fi
 
-	if [[ "$(printf '%s\n' "$required_version" "$kernel_version" | sort -V | head -n1)" == "$required_version" ]]; then
+	if [[ "$(printf '%s\n' "$required_version" "$openssl_version" | sort -V | head -n1)" == "$required_version" ]]; then
 		return 0
 	fi
 	return 1
 }
 
 # Check if Data Channel Offload (DCO) is available
-# DCO requires: OpenVPN 2.6+, kernel support (Linux 6.16+ or ovpn-dco module)
+# DCO needs a kernel module that matches the OpenVPN version:
+# - ovpn, in Linux 6.16+ or from ovpn-backports, needs OpenVPN 2.7+
+# - ovpn-dco-v2, the older out-of-tree module, needs OpenVPN 2.6
 # Returns 0 if DCO is available, 1 otherwise
 function isDCOAvailable() {
-	# DCO requires OpenVPN 2.6+
-	if ! openvpnVersionAtLeast "2.6"; then
-		return 1
-	fi
-
-	# DCO is built into Linux 6.16+, or available via ovpn-dco module
-	if kernelVersionAtLeast "6.16"; then
-		return 0
-	elif lsmod 2>/dev/null | grep -q "^ovpn_dco" || modinfo ovpn-dco &>/dev/null; then
-		return 0
+	if openvpnVersionAtLeast "2.7"; then
+		# /sys/module lists loaded modules, which also works in containers
+		if [[ -d /sys/module/ovpn ]] || modinfo ovpn &>/dev/null; then
+			return 0
+		fi
+	elif openvpnVersionAtLeast "2.6"; then
+		if [[ -d /sys/module/ovpn_dco_v2 ]] || modinfo ovpn-dco-v2 &>/dev/null; then
+			return 0
+		fi
 	fi
 	return 1
 }
@@ -2228,7 +2232,7 @@ function installOpenVPNRepo() {
 		log_info "OpenVPN official repository configured"
 
 	elif [[ $OS =~ (centos|oracle) ]]; then
-		# For RHEL-based systems, use Fedora Copr (OpenVPN 2.6 stable)
+		# For RHEL-based systems, use Fedora Copr (OpenVPN 2.7 stable)
 		# EPEL is required for pkcs11-helper dependency
 		log_info "Configuring OpenVPN Copr repository for RHEL-based system..."
 
@@ -2242,17 +2246,17 @@ function installOpenVPNRepo() {
 		if ! command -v dnf &>/dev/null; then
 			run_cmd_fatal "Installing EPEL repository" yum install -y "$EPEL_PACKAGE"
 			run_cmd_fatal "Installing yum-plugin-copr" yum install -y yum-plugin-copr
-			run_cmd_fatal "Enabling OpenVPN Copr repo" yum copr enable -y @OpenVPN/openvpn-release-2.6
+			run_cmd_fatal "Enabling OpenVPN Copr repo" yum copr enable -y @OpenVPN/openvpn-release-2.7
 		else
 			run_cmd_fatal "Installing EPEL repository" dnf install -y "$EPEL_PACKAGE"
 			run_cmd_fatal "Installing dnf-plugins-core" dnf install -y dnf-plugins-core
-			run_cmd_fatal "Enabling OpenVPN Copr repo" dnf copr enable -y @OpenVPN/openvpn-release-2.6
+			run_cmd_fatal "Enabling OpenVPN Copr repo" dnf copr enable -y @OpenVPN/openvpn-release-2.7
 		fi
 
 		log_info "OpenVPN Copr repository configured"
 
 	elif [[ $OS == "fedora" ]]; then
-		# Fedora already ships with recent OpenVPN 2.6.x, no Copr needed
+		# Fedora already ships recent OpenVPN packages, no Copr needed
 		log_info "Fedora already has recent OpenVPN packages, using distribution version"
 
 	else
@@ -2851,7 +2855,7 @@ function installQuestions() {
 		CC_CIPHER="TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256"
 		TLS13_CIPHERSUITES="TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256"
 		TLS_VERSION_MIN="1.2"
-		TLS_GROUPS="X25519:prime256v1:secp384r1:secp521r1"
+		TLS_GROUPS="$DEFAULT_TLS_GROUPS"
 		HMAC_ALG="SHA256"
 		TLS_SIG="crypt-v2"
 	else
@@ -2971,7 +2975,7 @@ function installQuestions() {
 		done
 		case $TLS_GROUPS_CHOICE in
 		1)
-			TLS_GROUPS="X25519:prime256v1:secp384r1:secp521r1"
+			TLS_GROUPS="$DEFAULT_TLS_GROUPS"
 			;;
 		2)
 			TLS_GROUPS="X25519"
@@ -3140,7 +3144,7 @@ function installOpenVPN() {
 				log_info "Data Channel Offload (DCO) is available but not enabled (requires UDP, AEAD cipher)"
 			fi
 		else
-			log_info "Data Channel Offload (DCO) is not available (requires OpenVPN 2.6+ and kernel support)"
+			log_info "Data Channel Offload (DCO) is not available (requires OpenVPN 2.7 and Linux 6.16+, or the ovpn-dco kernel module)"
 		fi
 
 		# Create the server directory (OpenVPN 2.4+ directory structure)
@@ -3498,7 +3502,12 @@ topology subnet" >>/etc/openvpn/server/server.conf
 		echo "tun-mtu $MTU" >>/etc/openvpn/server/server.conf
 	fi
 
-	# Use ECDH key exchange (dh none) with tls-groups for curve negotiation
+	# Use ECDH key exchange (dh none) with tls-groups for curve negotiation.
+	# With OpenSSL 3.5+, prefer the hybrid post-quantum group X25519MLKEM768.
+	# Clients without it still negotiate X25519 or a NIST curve.
+	if [[ $TLS_GROUPS == "$DEFAULT_TLS_GROUPS" ]] && openvpnOpenSSLVersionAtLeast "3.5"; then
+		TLS_GROUPS="X25519MLKEM768:$TLS_GROUPS"
+	fi
 	echo "dh none" >>/etc/openvpn/server/server.conf
 	echo "tls-groups $TLS_GROUPS" >>/etc/openvpn/server/server.conf
 
@@ -3647,6 +3656,11 @@ verb 3"
 				echo "# Allow OpenVPN management socket and status files in openvpn-server directory"
 				echo "/{,var/}run/openvpn-server/** rw,"
 			} >>/etc/apparmor.d/local/openvpn
+		fi
+		# With "user nobody", OpenVPN needs CAP_SETPCAP to keep CAP_NET_ADMIN
+		# after dropping privileges. Without it, OpenVPN disables DCO.
+		if ! grep -q "capability setpcap" /etc/apparmor.d/local/openvpn; then
+			echo "capability setpcap," >>/etc/apparmor.d/local/openvpn
 		fi
 		run_cmd "Reloading AppArmor profile" apparmor_parser -r /etc/apparmor.d/openvpn
 	fi
@@ -5180,12 +5194,15 @@ function removeOpenVPN() {
 			run_cmd "Removing OpenVPN" pacman --noconfirm -R openvpn
 		elif [[ $OS =~ (centos|oracle) ]]; then
 			run_cmd "Removing OpenVPN" yum remove -y openvpn
-			# Disable Copr repo if it was enabled
-			if command -v dnf &>/dev/null; then
-				run_cmd "Disabling OpenVPN Copr repo" dnf copr disable -y @OpenVPN/openvpn-release-2.6 2>/dev/null || true
-			else
-				run_cmd "Disabling OpenVPN Copr repo" yum copr disable -y @OpenVPN/openvpn-release-2.6 2>/dev/null || true
-			fi
+			# Disable the Copr repo. Older installs used the 2.6 repo.
+			local copr_repo
+			for copr_repo in @OpenVPN/openvpn-release-2.7 @OpenVPN/openvpn-release-2.6; do
+				if command -v dnf &>/dev/null; then
+					run_cmd "Disabling OpenVPN Copr repo" dnf copr disable -y "$copr_repo" 2>/dev/null || true
+				else
+					run_cmd "Disabling OpenVPN Copr repo" yum copr disable -y "$copr_repo" 2>/dev/null || true
+				fi
+			done
 		elif [[ $OS == 'amzn2023' ]]; then
 			run_cmd "Removing OpenVPN" dnf remove -y openvpn
 		elif [[ $OS == 'fedora' ]]; then

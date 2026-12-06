@@ -175,6 +175,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Load the ovpn kernel module
+        # Containers share the runner's kernel. Loading ovpn lets OpenVPN 2.7
+        # servers use Data Channel Offload, like on a real server.
+        run: sudo modprobe ovpn
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -365,6 +370,10 @@ jobs:
       - name: Show server logs
         if: always()
         run: docker logs openvpn-server 2>&1 || true
+
+      - name: Show server test results
+        if: always()
+        run: docker exec openvpn-server journalctl -u openvpn-test.service --no-pager -o cat 2>&1 | grep -E "^(PASS|FAIL|SKIP):" || true
 
       - name: Show systemd journal logs
         if: always()

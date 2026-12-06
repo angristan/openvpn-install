@@ -341,7 +341,7 @@ DNS settings are pushed only when internet routing through the VPN is enabled.
 - `--auth-mode <mode>` - Authentication mode (default: `pki`). Options: `pki` (CA-based), `fingerprint` (peer-fingerprint, requires OpenVPN 2.6+)
 - `--tls-version-min <1.2|1.3>` - Minimum TLS version (default: `1.2`)
 - `--tls-ciphersuites <list>` - TLS 1.3 cipher suites, colon-separated (default: `TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256`)
-- `--tls-groups <list>` - Key exchange groups, colon-separated (default: `X25519:prime256v1:secp384r1:secp521r1`)
+- `--tls-groups <list>` - Key exchange groups, colon-separated (default: `X25519:prime256v1:secp384r1:secp521r1`, with `X25519MLKEM768` first on OpenSSL 3.5+)
 - `--server-cert-days <n>` - Server cert validity in days (default: `3650`)
 
 **Client Options:**
@@ -615,6 +615,8 @@ X25519:prime256v1:secp384r1:secp521r1
 - **secp384r1**: NIST P-384, higher security
 - **secp521r1**: NIST P-521, highest security
 
+When OpenVPN uses OpenSSL 3.5 or later, the script puts `X25519MLKEM768` first. This hybrid group combines X25519 with ML-KEM-768, a post-quantum key exchange, so recorded traffic stays protected even if large quantum computers break X25519 later. Clients with OpenSSL 3.5+ (such as OpenVPN 2.7 on Debian 13 or Ubuntu 26.04) negotiate it. Older clients fall back to X25519.
+
 You can customize this with `--tls-groups`.
 
 ### HMAC digest algorithm
@@ -681,8 +683,8 @@ DCO was merged into the Linux kernel 6.16 (April 2025).
 
 **Requirements:**
 
-- OpenVPN 2.6.0 or later
-- Linux kernel 6.16+ (built-in) or `ovpn-dco` kernel module
+- OpenVPN 2.7+ with the `ovpn` kernel module, built into Linux 6.16+ or installed from [ovpn-backports](https://github.com/OpenVPN/ovpn-backports) on older kernels
+- Or OpenVPN 2.6 with the older out-of-tree `ovpn-dco` module
 - UDP protocol (TCP is not supported)
 - AEAD cipher (`AES-128-GCM`, `AES-256-GCM`, or `CHACHA20-POLY1305`)
 
