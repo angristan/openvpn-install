@@ -41,7 +41,7 @@ wait_for_file() {
 	local description="$2"
 	local timeout="${3:-$WAIT_TIMEOUT_SIGNAL}"
 
-	wait_until "$description" "$timeout" 2 test -f "$path"
+	wait_until "$description" "$timeout" 1 test -f "$path"
 }
 
 tun_has_ipv4() {
@@ -79,9 +79,14 @@ wait_for_tun_ipv4() {
 		if [ -f "$log_file" ]; then
 			tail -3 "$log_file"
 		fi
-		sleep 2
-		elapsed=$((elapsed + 2))
+		sleep 1
+		elapsed=$((elapsed + 1))
 	done
+}
+
+# OpenVPN logs this line after it has added the pushed routes
+vpn_ready() {
+	grep -q "Initialization Sequence Completed" "$1"
 }
 
 gateway_ping_ok() {
@@ -200,10 +205,8 @@ wait_for_tun_ipv4 "VPN connection" /var/log/openvpn.log
 echo "=== VPN Connected! ==="
 ip addr show tun0
 
-# Allow routing tables to stabilize before running tests
-# This prevents race conditions where tun0 is up but routing isn't ready
-echo "Waiting for routing to stabilize..."
-sleep 5
+# tun0 gets its address before OpenVPN adds the pushed routes
+wait_until "pushed routes" 30 1 vpn_ready /var/log/openvpn.log
 
 # Run connectivity tests
 echo ""
@@ -364,8 +367,7 @@ wait_for_tun_ipv4 "VPN connection after renewal" /var/log/openvpn-renewal.log
 echo "=== VPN Connected after renewal! ==="
 ip addr show tun0
 
-echo "Waiting for routing to stabilize..."
-sleep 5
+wait_until "pushed routes after renewal" 30 1 vpn_ready /var/log/openvpn-renewal.log
 
 echo "Test: Pinging VPN gateway after renewal ($VPN_GATEWAY)..."
 wait_for_gateway_ping "VPN gateway after renewal"

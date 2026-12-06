@@ -433,11 +433,3 @@ jobs:
         run: |
           docker logs openvpn-client 2>&1 || true
           docker logs policy-peer 2>&1 || true
-
-      - name: Cleanup
-        if: always()
-        run: |
-          docker stop openvpn-server openvpn-client policy-peer policy-lan-target 2>/dev/null || true
-          docker rm openvpn-server openvpn-client policy-peer policy-lan-target 2>/dev/null || true
-          docker network rm vpn-test policy-lan 2>/dev/null || true
-          docker volume rm shared-config 2>/dev/null || true

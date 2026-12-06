@@ -60,7 +60,7 @@ wait_for_file() {
 	local description="$2"
 	local timeout="${3:-$WAIT_TIMEOUT_SIGNAL}"
 
-	wait_until "$description" "$timeout" 2 test -f "$path"
+	wait_until "$description" "$timeout" 1 test -f "$path"
 }
 
 # Configuration for install
@@ -745,9 +745,6 @@ for i in $(seq 1 30); do
 	sleep 1
 done
 
-# Allow routing to stabilize after renewal restart
-sleep 3
-
 cp /root/testclient.ovpn /shared/client.ovpn
 sed -i 's/^remote .*/remote openvpn-server 1194/' /shared/client.ovpn
 touch /shared/renewal-config-ready
@@ -1010,10 +1007,6 @@ if [ "$TUN_READY" = false ]; then
 	ip addr show 2>&1 || true
 	exit 1
 fi
-
-# Allow routing tables to stabilize
-echo "Allowing routing to stabilize..."
-sleep 3
 
 # =====================================================
 # Test certificate revocation functionality
