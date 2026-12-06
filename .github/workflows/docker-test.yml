@@ -183,17 +183,32 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # The image layers only hold test tooling. OpenVPN itself is installed by
+      # the script when the container starts, so caching doesn't hide changes
+      # in OpenVPN packages or repositories.
       - name: Build server image
-        run: |
-          docker build \
-            --build-arg BASE_IMAGE=${{ matrix.os.image }} \
-            --build-arg ENABLE_FIREWALLD=${{ matrix.os.enable_firewalld && 'y' || 'n' }} \
-            --build-arg ENABLE_NFTABLES=${{ matrix.os.enable_nftables && 'y' || 'n' }} \
-            -t openvpn-server \
-            -f test/Dockerfile.server .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: test/Dockerfile.server
+          tags: openvpn-server
+          load: true
+          build-args: |
+            BASE_IMAGE=${{ matrix.os.image }}
+            ENABLE_FIREWALLD=${{ matrix.os.enable_firewalld && 'y' || 'n' }}
+            ENABLE_NFTABLES=${{ matrix.os.enable_nftables && 'y' || 'n' }}
+          cache-from: type=gha,scope=server-${{ matrix.os.image }}-${{ matrix.os.enable_firewalld && 'firewalld' || '' }}${{ matrix.os.enable_nftables && 'nftables' || '' }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.os.image }}-${{ matrix.os.enable_firewalld && 'firewalld' || '' }}${{ matrix.os.enable_nftables && 'nftables' || '' }}
 
       - name: Build client image
-        run: docker build -t openvpn-client -f test/Dockerfile.client .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: test/Dockerfile.client
+          tags: openvpn-client
+          load: true
+          cache-from: type=gha,scope=client
+          cache-to: type=gha,mode=max,scope=client
 
       - name: Create Docker network
         run: docker network create --subnet=172.28.0.0/24 vpn-test
