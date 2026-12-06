@@ -2250,6 +2250,39 @@ function nftablesConfigFile() {
 	fi
 }
 
+# Prints "<family> <table> <chain> <hook>" for each input or forward chain
+# outside the OpenVPN tables whose policy drops packets
+function nftablesDropChains() {
+	nft list chains 2>/dev/null | awk '
+		$1 == "table" { family = $2; table = $3 }
+		$1 == "chain" { chain = $2 }
+		match($0, /hook (input|forward)/) && /policy drop/ && table != "openvpn" && table != "openvpn-nat" {
+			print family, table, chain, substr($0, RSTART + 5, RLENGTH - 5)
+		}'
+}
+
+# In nftables, an accept only ends the chain it is in. Another table that
+# drops by default still drops OpenVPN traffic, so tell the admin which rules
+# to add there.
+function warnAboutNftablesDropChains() {
+	local drop_chains family table chain hook
+	drop_chains=$(nftablesDropChains)
+	[[ -n $drop_chains ]] || return 0
+
+	log_warn "Other nftables chains drop traffic by default. The OpenVPN rules can't override them, so clients may fail to connect or reach the internet."
+	log_warn "Allow OpenVPN in these chains, and add the same rules to your nftables config so they persist after a reboot:"
+	while read -r family table chain hook; do
+		if [[ $hook == input ]]; then
+			log_warn "  nft insert rule $family $table $chain $PROTOCOL dport $PORT accept"
+			log_warn "  nft insert rule $family $table $chain iifname \"tun*\" accept"
+		else
+			# The OpenVPN forward chain runs first and still applies the access policy
+			log_warn "  nft insert rule $family $table $chain iifname \"tun*\" accept"
+			log_warn "  nft insert rule $family $table $chain oifname \"tun*\" ct state established,related accept"
+		fi
+	done <<<"$drop_chains"
+}
+
 function installOpenVPNRepo() {
 	log_info "Setting up official OpenVPN repository..."
 
@@ -3923,6 +3956,7 @@ verb 3"
 			echo 'include "/etc/nftables/openvpn.nft"' >>"$nftables_conf" || log_fatal "Failed to update $nftables_conf"
 		fi
 		run_cmd_fatal "Reloading nftables" systemctl reload nftables
+		warnAboutNftablesDropChains
 	else
 		# Use iptables for systems without firewalld or nftables
 		run_cmd_fatal "Creating iptables directory" mkdir -p /etc/iptables

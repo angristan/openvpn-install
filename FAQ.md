@@ -92,6 +92,30 @@ Sysctl options are at `/etc/sysctl.d/99-openvpn.conf`
 
 ---
 
+**Q:** I use nftables. Clients can't connect, or they connect but can't reach anything.
+
+**A:** The script adds its rules in separate tables (`inet openvpn`, `ip openvpn-nat` and `ip6 openvpn-nat`). In nftables, an `accept` only ends the chain it is in. If another table, such as your own `inet filter` table, drops packets in its `input` or `forward` chain, it still drops OpenVPN traffic.
+
+When a chain drops by default (`policy drop`), the script warns during installation and prints the rules to add. A chain that ends with a `drop` or `reject` rule has the same effect. Allow OpenVPN in that chain, for example with UDP port 1194:
+
+```nft
+chain input {
+	udp dport 1194 accept
+	iifname "tun*" accept
+	# ... your other rules
+}
+
+chain forward {
+	iifname "tun*" accept
+	oifname "tun*" ct state established,related accept
+	# ... your other rules
+}
+```
+
+The script's own `forward` chain runs first, so its access policy still applies to VPN traffic.
+
+---
+
 **Q:** How can I access other clients connected to the same OpenVPN server?
 
 **A:** Enable client-to-client access during installation:

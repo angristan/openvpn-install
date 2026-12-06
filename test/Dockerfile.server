@@ -92,7 +92,8 @@ COPY test/interactive-install-routing.sh /opt/test/interactive-install-routing.s
 COPY test/local-network-detection.sh /opt/test/local-network-detection.sh
 COPY test/apt-lock-wait.sh /opt/test/apt-lock-wait.sh
 COPY test/ipv6-router-advertisement.sh /opt/test/ipv6-router-advertisement.sh
-RUN chmod +x /entrypoint.sh /opt/test/validate-output.sh /opt/test/interactive-install-routing.sh /opt/test/local-network-detection.sh /opt/test/ipv6-router-advertisement.sh /opt/test/apt-lock-wait.sh
+COPY test/nftables-drop-warning.sh /opt/test/nftables-drop-warning.sh
+RUN chmod +x /entrypoint.sh /opt/test/validate-output.sh /opt/test/interactive-install-routing.sh /opt/test/local-network-detection.sh /opt/test/ipv6-router-advertisement.sh /opt/test/apt-lock-wait.sh /opt/test/nftables-drop-warning.sh
 
 # Create systemd service for the test script
 # PassEnvironment passes Docker env vars (-e) from PID 1 to the service
