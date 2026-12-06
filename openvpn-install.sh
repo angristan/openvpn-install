@@ -3277,17 +3277,13 @@ function installOpenVPN() {
 		echo "user $OPENVPN_USER
 group $OPENVPN_GROUP" >>/etc/openvpn/server/server.conf
 	fi
-	# persist-key is ignored on OpenVPN 2.7+ (keys are always persisted)
-	if openvpnVersionAtLeast "2.7"; then
-		echo "persist-tun
-keepalive 10 120
-topology subnet" >>/etc/openvpn/server/server.conf
-	else
-		echo "persist-key
-persist-tun
-keepalive 10 120
-topology subnet" >>/etc/openvpn/server/server.conf
+	# OpenVPN 2.7 always keeps keys in memory and warns about persist-key
+	if ! openvpnVersionAtLeast "2.7"; then
+		echo "persist-key" >>/etc/openvpn/server/server.conf
 	fi
+	echo "persist-tun
+keepalive 10 120
+topology subnet" >>/etc/openvpn/server/server.conf
 
 	# IPv4 server directive - always assign IPv4 to clients for proper routing
 	# Even for IPv6-only mode, we need IPv4 addresses so redirect-gateway def1 can block IPv4 leaks
@@ -3295,11 +3291,7 @@ topology subnet" >>/etc/openvpn/server/server.conf
 
 	# IPv6 server directive (only if clients get IPv6)
 	if [[ $CLIENT_IPV6 == "y" ]]; then
-		{
-			echo "server-ipv6 ${VPN_SUBNET_IPV6}/112"
-			echo "tun-ipv6"
-			echo "push tun-ipv6"
-		} >>/etc/openvpn/server/server.conf
+		echo "server-ipv6 ${VPN_SUBNET_IPV6}/112" >>/etc/openvpn/server/server.conf
 	fi
 
 	# ifconfig-pool-persist is incompatible with duplicate-cn
