@@ -6,6 +6,14 @@ echo "=== OpenVPN Server Container ==="
 /opt/test/interactive-install-routing.sh /opt/openvpn-install.sh
 /opt/test/local-network-detection.sh /opt/openvpn-install.sh
 
+# Put the public interface in a zone other than the default one, so the test
+# fails if the installer opens the OpenVPN port in the default zone.
+if systemctl is-active --quiet firewalld; then
+	PUBLIC_IFACE=$(ip -4 route show default | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+	firewall-cmd --permanent --zone=work --change-interface="$PUBLIC_IFACE" >/dev/null
+	firewall-cmd --reload >/dev/null
+fi
+
 # Create TUN device if it doesn't exist
 if [ ! -c /dev/net/tun ]; then
 	mkdir -p /dev/net
@@ -184,6 +192,21 @@ fi
 if [ "$INSTALL_EXIT_CODE" -ne 0 ]; then
 	echo "ERROR: Install script failed with exit code $INSTALL_EXIT_CODE"
 	exit 1
+fi
+
+# The Debian and Ubuntu images don't include iptables, so the installer must
+# add it for the iptables backend and leave it out for firewalld and nftables.
+if command -v dpkg-query >/dev/null; then
+	if systemctl is-active --quiet firewalld || systemctl is-active --quiet nftables; then
+		if dpkg-query -W -f='${db:Status-Abbrev}' iptables 2>/dev/null | grep -q '^ii'; then
+			echo "FAIL: iptables was installed although $(systemctl is-active --quiet firewalld && echo firewalld || echo nftables) is active"
+			exit 1
+		fi
+	elif ! command -v iptables >/dev/null; then
+		echo "FAIL: iptables was not installed for the iptables backend"
+		exit 1
+	fi
+	echo "PASS: iptables is installed only for the iptables backend"
 fi
 
 # Verify all expected files were created
@@ -816,11 +839,15 @@ if systemctl is-active --quiet firewalld; then
 		echo "FAIL: firewalld zone-wide masquerade should not be enabled"
 		exit 1
 	fi
-	if firewall-cmd --list-ports | grep -q "1194/udp"; then
-		echo "PASS: OpenVPN port is open in firewalld"
+	if firewall-cmd --zone=work --query-port=1194/udp >/dev/null; then
+		echo "PASS: OpenVPN port is open in the public interface's firewalld zone"
 	else
-		echo "FAIL: OpenVPN port not found in firewalld"
-		firewall-cmd --list-ports
+		echo "FAIL: OpenVPN port not found in firewalld zone work"
+		firewall-cmd --zone=work --list-ports
+		exit 1
+	fi
+	if firewall-cmd --query-port=1194/udp >/dev/null; then
+		echo "FAIL: OpenVPN port was also opened in firewalld's default zone"
 		exit 1
 	fi
 elif systemctl is-active --quiet nftables; then
