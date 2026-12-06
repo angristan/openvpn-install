@@ -1045,6 +1045,49 @@ wait_for_file /shared/revoke-client-connected "revoke test client connection" "$
 echo "PASS: Client connected with '$REVOKE_CLIENT' certificate"
 
 # =====================================================
+# Test data channel offload and key exchange
+# =====================================================
+echo ""
+echo "=== Testing DCO and Key Exchange ==="
+
+# The installer's DCO message must match what OpenVPN does. With DCO, tun0
+# is an ovpn device instead of a tun device.
+if ip -d link show tun0 | grep -qw ovpn; then
+	DCO_IN_USE=y
+else
+	DCO_IN_USE=n
+fi
+if grep -q "DCO) is available and will be used" "$INSTALL_OUTPUT" && [ "$DCO_IN_USE" = "n" ]; then
+	echo "FAIL: Installer reported DCO as available, but OpenVPN does not use it"
+	journalctl -u openvpn-server@server --no-pager | grep -iE "dco|setpcap" || true
+	exit 1
+fi
+if grep -q "DCO) is not available" "$INSTALL_OUTPUT" && [ "$DCO_IN_USE" = "y" ]; then
+	echo "FAIL: Installer reported DCO as unavailable, but OpenVPN uses it"
+	exit 1
+fi
+echo "PASS: DCO detection matches OpenVPN (DCO in use: $DCO_IN_USE)"
+
+# OpenVPN 2.7 logs the negotiated group as "key agreement: <group>". When the
+# server's OpenSSL is 3.5+, it must pick the hybrid post-quantum group,
+# because the Ubuntu 26.04 test client offers it.
+KEY_AGREEMENT=$(journalctl -u openvpn-server@server --no-pager | grep -o "key agreement: [^ ,]*" | tail -1 | cut -d' ' -f3)
+SERVER_OPENSSL=$(openvpn --version | sed -n 's/^library versions: OpenSSL \([0-9.]*\).*/\1/p')
+if [ -z "$KEY_AGREEMENT" ]; then
+	echo "SKIP: OpenVPN $(openvpn --version | head -1 | awk '{print $2}') does not log the key agreement group"
+elif [ -n "$SERVER_OPENSSL" ] && [ "$(printf '%s\n' 3.5 "$SERVER_OPENSSL" | sort -V | head -1)" = "3.5" ]; then
+	if [ "$KEY_AGREEMENT" = "X25519MLKEM768" ]; then
+		echo "PASS: Key exchange uses X25519MLKEM768 with OpenSSL $SERVER_OPENSSL"
+	else
+		echo "FAIL: Expected X25519MLKEM768 with OpenSSL $SERVER_OPENSSL, got $KEY_AGREEMENT"
+		grep "^tls-groups" /etc/openvpn/server/server.conf
+		exit 1
+	fi
+else
+	echo "PASS: Key exchange uses $KEY_AGREEMENT with OpenSSL ${SERVER_OPENSSL:-unknown}"
+fi
+
+# =====================================================
 # Test server status command
 # =====================================================
 echo ""
