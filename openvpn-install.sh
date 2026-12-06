@@ -2315,7 +2315,10 @@ function installUnbound() {
 		echo ''
 		echo '    # Performance optimizations'
 		echo '    prefetch: yes'
-		echo '    use-caps-for-id: yes'
+		# When a query times out, this experimental option compares replies
+		# from several servers and returns SERVFAIL if they differ, which
+		# breaks names with rotating answers such as github.com.
+		echo '    use-caps-for-id: no'
 		echo '    qname-minimisation: yes'
 		echo ''
 		echo '    # Allow binding before tun interface exists'
