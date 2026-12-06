@@ -2315,9 +2315,10 @@ function installUnbound() {
 		echo ''
 		echo '    # Performance optimizations'
 		echo '    prefetch: yes'
-		# When a query times out, this experimental option compares replies
-		# from several servers and returns SERVFAIL if they differ, which
-		# breaks names with rotating answers such as github.com.
+		# After three timeouts for a query, this experimental option re-asks
+		# each nameserver and returns SERVFAIL unless all replies are identical.
+		# Names that return a different address on each query, such as
+		# github.com, then fail.
 		echo '    use-caps-for-id: no'
 		echo '    qname-minimisation: yes'
 		echo ''
