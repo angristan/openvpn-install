@@ -367,6 +367,26 @@ jobs:
           docker logs openvpn-client
           exit 1
 
+      - name: Check server test result
+        # The server runs its own checks in openvpn-test.service. Some of them
+        # run after the client has finished, so wait for the service to end.
+        run: |
+          for i in {1..60}; do
+            STATE="$(docker exec openvpn-server systemctl show -p ActiveState --value openvpn-test.service)"
+            RESULT="$(docker exec openvpn-server systemctl show -p Result --value openvpn-test.service)"
+            echo "openvpn-test.service: $STATE ($RESULT)"
+            if [ "$STATE" = "active" ] && [ "$RESULT" = "success" ]; then
+              exit 0
+            fi
+            if [ "$STATE" = "failed" ] || [ "$RESULT" != "success" ]; then
+              docker exec openvpn-server journalctl -u openvpn-test.service --no-pager -o cat | grep -E "^FAIL:" || true
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "Timeout waiting for server tests"
+          exit 1
+
       - name: Show server logs
         if: always()
         run: docker logs openvpn-server 2>&1 || true

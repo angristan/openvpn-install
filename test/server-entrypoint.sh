@@ -1436,8 +1436,8 @@ fi
 
 # Test that we can communicate with the management interface
 echo "Testing management interface communication..."
-MGMT_STATUS=$(echo "status" | socat - UNIX-CONNECT:"$MGMT_SOCKET" 2>&1 | head -20)
-if echo "$MGMT_STATUS" | grep -q "CLIENT LIST"; then
+MGMT_STATUS=$(echo "status 2" | socat - UNIX-CONNECT:"$MGMT_SOCKET" 2>&1 | head -20)
+if echo "$MGMT_STATUS" | grep -q "^HEADER,CLIENT_LIST"; then
 	echo "PASS: Management interface is responsive"
 	echo "Status output:"
 	echo "$MGMT_STATUS"
