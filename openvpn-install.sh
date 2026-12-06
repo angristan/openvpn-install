@@ -2186,6 +2186,22 @@ function isDCOAvailable() {
 	return 1
 }
 
+# With IPv6 forwarding on, Linux ignores Router Advertisements unless accept_ra
+# is 2. A server whose kernel learned its IPv6 default route from a Router
+# Advertisement (SLAAC) would lose its IPv6 address and route when they expire.
+# Prints the sysctl settings that keep Router Advertisements on those interfaces.
+function ipv6RouterAdvertisementSysctl() {
+	local nic conf
+	for nic in $(ip -6 route show default proto ra 2>/dev/null | grep -Po '(?<=dev )\S+' | sort -u); do
+		conf="/proc/sys/net/ipv6/conf/$nic"
+		# accept_ra is 0 when NetworkManager or systemd-networkd handles them
+		if [[ $(cat "$conf/accept_ra" 2>/dev/null) == 1 && $(cat "$conf/forwarding" 2>/dev/null) == 0 ]]; then
+			# sysctl uses / instead of . in interface names such as eth0.100
+			echo "net.ipv6.conf.${nic//./\/}.accept_ra=2"
+		fi
+	done
+}
+
 function installOpenVPNRepo() {
 	log_info "Setting up official OpenVPN repository..."
 
@@ -3597,7 +3613,13 @@ verb 3"
 		echo '# IPv4 forwarding not required by the selected access policy' >/etc/sysctl.d/99-openvpn.conf
 	fi
 	if [[ $CLIENT_IPV6 == 'y' ]] && { [[ $ROUTE_INTERNET == 'y' ]] || has_local_network_family 6 || [[ $CLIENT_TO_CLIENT == 'y' ]]; }; then
+		local ra_sysctl
+		ra_sysctl=$(ipv6RouterAdvertisementSysctl)
 		echo 'net.ipv6.conf.all.forwarding=1' >>/etc/sysctl.d/99-openvpn.conf
+		if [[ -n $ra_sysctl ]]; then
+			log_info "Keeping IPv6 Router Advertisements enabled: ${ra_sysctl//$'\n'/, }"
+			echo "$ra_sysctl" >>/etc/sysctl.d/99-openvpn.conf
+		fi
 	fi
 	# Apply sysctl rules
 	run_cmd "Applying sysctl rules" sysctl --system
