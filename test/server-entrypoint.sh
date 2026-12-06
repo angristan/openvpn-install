@@ -9,6 +9,9 @@ if command -v apt-get >/dev/null; then
 	/opt/test/apt-lock-wait.sh /opt/openvpn-install.sh
 fi
 /opt/test/ipv6-router-advertisement.sh /opt/openvpn-install.sh
+if command -v nft >/dev/null; then
+	/opt/test/nftables-drop-warning.sh /opt/openvpn-install.sh
+fi
 
 # With VERBOSE=1, run_cmd pipes the command's output through tee. It must still
 # return the command's exit status, not tee's.
