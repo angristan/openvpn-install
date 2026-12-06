@@ -1071,20 +1071,20 @@ echo "PASS: DCO detection matches OpenVPN (DCO in use: $DCO_IN_USE)"
 # OpenVPN 2.7 logs the negotiated group as "key agreement: <group>". When the
 # server's OpenSSL is 3.5+, it must pick the hybrid post-quantum group,
 # because the Ubuntu 26.04 test client offers it.
-KEY_AGREEMENT=$(journalctl -u openvpn-server@server --no-pager | grep -o "key agreement: [^ ,]*" | tail -1 | cut -d' ' -f3)
+NEGOTIATED_GROUP=$(journalctl -u openvpn-server@server --no-pager | grep -o "key agreement: [^ ,]*" | tail -1 | cut -d' ' -f3)
 SERVER_OPENSSL=$(openvpn --version | sed -n 's/^library versions: OpenSSL \([0-9.]*\).*/\1/p')
-if [ -z "$KEY_AGREEMENT" ]; then
+if [ -z "$NEGOTIATED_GROUP" ]; then
 	echo "SKIP: OpenVPN $(openvpn --version | head -1 | awk '{print $2}') does not log the key agreement group"
 elif [ -n "$SERVER_OPENSSL" ] && [ "$(printf '%s\n' 3.5 "$SERVER_OPENSSL" | sort -V | head -1)" = "3.5" ]; then
-	if [ "$KEY_AGREEMENT" = "X25519MLKEM768" ]; then
+	if [ "$NEGOTIATED_GROUP" = "X25519MLKEM768" ]; then
 		echo "PASS: Key exchange uses X25519MLKEM768 with OpenSSL $SERVER_OPENSSL"
 	else
-		echo "FAIL: Expected X25519MLKEM768 with OpenSSL $SERVER_OPENSSL, got $KEY_AGREEMENT"
+		echo "FAIL: Expected X25519MLKEM768 with OpenSSL $SERVER_OPENSSL, got $NEGOTIATED_GROUP"
 		grep "^tls-groups" /etc/openvpn/server/server.conf
 		exit 1
 	fi
 else
-	echo "PASS: Key exchange uses $KEY_AGREEMENT with OpenSSL ${SERVER_OPENSSL:-unknown}"
+	echo "PASS: Key exchange uses $NEGOTIATED_GROUP with OpenSSL ${SERVER_OPENSSL:-unknown}"
 fi
 
 # =====================================================
