@@ -440,7 +440,9 @@ wait_for_file /shared/revoke-try-reconnect "reconnect signal"
 # Try to reconnect with the now-revoked certificate (should fail)
 echo "Attempting to reconnect with revoked certificate (should fail)..."
 rm -f /var/log/openvpn-revoke-fail.log
-openvpn --config "/shared/$REVOKE_CLIENT.ovpn" --daemon --log /var/log/openvpn-revoke-fail.log
+# The server drops the handshake without telling the client, so the client
+# only logs a TLS error when the handshake window ends. Shorten it from 60s.
+openvpn --config "/shared/$REVOKE_CLIENT.ovpn" --hand-window 10 --daemon --log /var/log/openvpn-revoke-fail.log
 
 # Wait and check if connection fails
 # The connection should fail due to certificate being revoked
