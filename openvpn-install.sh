@@ -314,7 +314,7 @@ show_uninstall_help() {
 		Usage: $SCRIPT_NAME uninstall [options]
 
 		Options:
-			-f, --force   Skip confirmation prompt
+			-f, --force   Skip confirmation prompts (removes Unbound only if the installer installed it)
 
 		Examples:
 			$SCRIPT_NAME uninstall
@@ -1578,6 +1578,7 @@ cmd_uninstall() {
 
 	if [[ $force == true ]]; then
 		REMOVE=y
+		UNINSTALL_FORCE=y
 	fi
 
 	removeOpenVPN
@@ -2335,6 +2336,8 @@ function installUnbound() {
 		elif [[ $OS == "arch" ]]; then
 			run_cmd_fatal "Installing Unbound" pacman -Syu --noconfirm unbound
 		fi
+		# Lets a forced uninstall remove Unbound only when this script installed it
+		echo "UNBOUND_INSTALLED=y" >>/etc/openvpn/server/openvpn-install.conf
 	fi
 
 	# Configure Unbound for OpenVPN (runs whether freshly installed or pre-existing)
@@ -5147,6 +5150,17 @@ function removeUnbound() {
 			sed -i '/^include: "\/etc\/unbound\/unbound\.conf\.d\/\*\.conf"$/d' /etc/unbound/unbound.conf
 	fi
 
+	# A forced uninstall can't ask. Unbound may serve other clients when it was
+	# installed before OpenVPN, so only remove it when this script installed it.
+	if [[ -z $REMOVE_UNBOUND && $UNINSTALL_FORCE == y ]]; then
+		if [[ $UNBOUND_INSTALLED == y ]]; then
+			REMOVE_UNBOUND=y
+		else
+			log_info "Keeping Unbound: it was installed before OpenVPN or by an older version of this script."
+			REMOVE_UNBOUND=n
+		fi
+	fi
+
 	until [[ $REMOVE_UNBOUND =~ (y|n) ]]; do
 		log_info "If you were already using Unbound before installing OpenVPN, I removed the configuration related to OpenVPN."
 		read -rp "Do you want to completely remove Unbound? [y/n]: " -e REMOVE_UNBOUND
@@ -5203,6 +5217,7 @@ function removeOpenVPN() {
 			LOCAL_NETWORKS=$(grep '^LOCAL_NETWORKS=' "$install_config" | cut -d= -f2-)
 			CLIENT_IPV4=$(grep '^CLIENT_IPV4=' "$install_config" | cut -d= -f2-)
 			CLIENT_IPV6=$(grep '^CLIENT_IPV6=' "$install_config" | cut -d= -f2-)
+			UNBOUND_INSTALLED=$(grep '^UNBOUND_INSTALLED=' "$install_config" | cut -d= -f2- || true)
 			VPN_GATEWAY_IPV4="${VPN_SUBNET_IPV4%.*}.1"
 			VPN_GATEWAY_IPV6="${VPN_SUBNET_IPV6}1"
 		fi
