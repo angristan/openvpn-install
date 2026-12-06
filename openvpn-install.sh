@@ -130,11 +130,15 @@ run_cmd() {
 	# Display the command being run
 	echo -e "${COLOR_DIM}> $*${COLOR_RESET}"
 	_log_to_file "[CMD] $*"
+	local ret
 	if [[ $VERBOSE -eq 1 ]]; then
 		if [[ -n "$LOG_FILE" ]]; then
 			"$@" 2>&1 | tee -a "$LOG_FILE"
+			# Use the command's exit status, not tee's
+			ret=${PIPESTATUS[0]}
 		else
 			"$@"
+			ret=$?
 		fi
 	else
 		if [[ -n "$LOG_FILE" ]]; then
@@ -142,14 +146,14 @@ run_cmd() {
 		else
 			"$@" >/dev/null 2>&1
 		fi
+		ret=$?
 	fi
-	local ret=$?
 	if [[ $ret -eq 0 ]]; then
 		log_debug "$desc completed successfully"
 	else
 		log_error "$desc failed with exit code $ret"
 	fi
-	return $ret
+	return "$ret"
 }
 
 # Run a command that must succeed, exit on failure
@@ -3272,7 +3276,7 @@ function installOpenVPN() {
 	# Move all the generated files
 	log_info "Copying certificates..."
 	if [[ $AUTH_MODE == "pki" ]]; then
-		run_cmd_fatal "Copying certificates to /etc/openvpn/server" cp pki/ca.crt pki/private/ca.key "pki/issued/$SERVER_NAME.crt" "pki/private/$SERVER_NAME.key" /etc/openvpn/server/easy-rsa/pki/crl.pem /etc/openvpn/server
+		run_cmd_fatal "Copying certificates to /etc/openvpn/server" cp pki/ca.crt "pki/issued/$SERVER_NAME.crt" "pki/private/$SERVER_NAME.key" /etc/openvpn/server/easy-rsa/pki/crl.pem /etc/openvpn/server
 		# Make cert revocation list readable for non-root
 		run_cmd "Setting CRL permissions" chmod 644 /etc/openvpn/server/crl.pem
 	else
@@ -3557,6 +3561,9 @@ verb 3"
 	if [[ $OPENVPN_USER != "nobody" ]]; then
 		log_info "Setting ownership for OpenVPN user..."
 		chown -R "$OPENVPN_USER:$OPENVPN_GROUP" /etc/openvpn/server
+		# OpenVPN doesn't read the PKI directory. Keep the CA and client
+		# private keys owned by root.
+		chown -R root:root /etc/openvpn/server/easy-rsa
 		chown "$OPENVPN_USER:$OPENVPN_GROUP" /var/log/openvpn
 	fi
 	chown root:root /etc/openvpn/server/openvpn-install.conf
@@ -4078,8 +4085,8 @@ function setClientConfigPermissions() {
 	if [[ -n "$owner" ]]; then
 		local owner_group
 		owner_group=$(id -gn "$owner")
-		chmod go-rw "$filepath"
-		chown "$owner:$owner_group" "$filepath"
+		# -h changes the path itself, even if it was replaced with a symlink
+		chown -h "$owner:$owner_group" "$filepath"
 	fi
 }
 
@@ -4106,8 +4113,18 @@ function writeClientConfig() {
 		clientFilePath="$homeDir/$client.ovpn"
 	fi
 
-	# Generate the .ovpn config file
-	generateClientConfig "$client" "$clientFilePath"
+	# The .ovpn file contains the client's private key. Remove any existing
+	# file or symlink, then create a new file that only its owner can read.
+	# noclobber (set -C) stops the shell from overwriting a file that
+	# another user creates at this path after the rm.
+	rm -f "$clientFilePath"
+	if ! (
+		umask 077
+		set -C
+		generateClientConfig "$client" "$clientFilePath"
+	); then
+		log_fatal "Failed to write client config to $clientFilePath"
+	fi
 
 	# Set proper ownership and permissions if client matches a system user
 	local clientOwner
@@ -4150,8 +4167,8 @@ function generateClientConfig() {
 	fi
 
 	# Generate the custom client.ovpn
-	run_cmd "Creating client config" cp /etc/openvpn/server/client-template.txt "$filepath"
 	{
+		cat /etc/openvpn/server/client-template.txt
 		if [[ $auth_mode == "pki" ]]; then
 			# PKI mode: include CA certificate
 			echo "<ca>"
@@ -4212,7 +4229,7 @@ function generateClientConfig() {
 			echo "</tls-auth>"
 			;;
 		esac
-	} >>"$filepath"
+	} >"$filepath"
 }
 
 # Helper function to get the current auth mode

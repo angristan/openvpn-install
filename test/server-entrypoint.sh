@@ -6,6 +6,15 @@ echo "=== OpenVPN Server Container ==="
 /opt/test/interactive-install-routing.sh /opt/openvpn-install.sh
 /opt/test/local-network-detection.sh /opt/openvpn-install.sh
 
+# With VERBOSE=1, run_cmd pipes the command's output through tee. It must still
+# return the command's exit status, not tee's.
+if VERBOSE=1 LOG_FILE=/tmp/run-cmd-test.log FORCE_COLOR=0 OUTPUT_FORMAT=table \
+	bash -c 'source /opt/openvpn-install.sh; run_cmd "Running false" false' >/dev/null 2>&1; then
+	echo "FAIL: run_cmd reported success for a failing command with VERBOSE=1"
+	exit 1
+fi
+echo "PASS: run_cmd reports command failures with VERBOSE=1"
+
 # Put the public interface in a zone other than the default one, so the test
 # fails if the installer opens the OpenVPN port in the default zone.
 if systemctl is-active --quiet firewalld; then
@@ -222,7 +231,6 @@ if [ "$AUTH_MODE" = "pki" ]; then
 	# PKI mode requires CA and CRL files
 	REQUIRED_FILES+=(
 		/etc/openvpn/server/ca.crt
-		/etc/openvpn/server/ca.key
 		/etc/openvpn/server/crl.pem
 		/etc/openvpn/server/easy-rsa/pki/ca.crt
 	)
@@ -232,6 +240,22 @@ else
 		/etc/openvpn/server/server-fingerprint
 	)
 fi
+# The .ovpn file contains the client's private key
+if [ "$(stat -c %a /root/testclient.ovpn)" != "600" ]; then
+	echo "FAIL: /root/testclient.ovpn should have mode 600, got $(stat -c %a /root/testclient.ovpn)"
+	exit 1
+fi
+echo "PASS: Client config is readable only by its owner"
+# OpenVPN doesn't need the CA private key, so it must stay in the PKI directory
+if [ -e /etc/openvpn/server/ca.key ]; then
+	echo "FAIL: CA private key was copied to /etc/openvpn/server"
+	exit 1
+fi
+if [ "$AUTH_MODE" = "pki" ] && [ "$(stat -c %U /etc/openvpn/server/easy-rsa/pki/private/ca.key)" != "root" ]; then
+	echo "FAIL: CA private key should be owned by root"
+	exit 1
+fi
+echo "PASS: CA private key stays in the root-owned PKI directory"
 # Only check for iptables script if firewalld and nftables are not active
 if ! systemctl is-active --quiet firewalld && ! systemctl is-active --quiet nftables; then
 	REQUIRED_FILES+=(/etc/iptables/add-openvpn-rules.sh)
@@ -989,7 +1013,15 @@ echo "=== Testing Certificate Revocation ==="
 REVOKE_CLIENT="revoketest"
 echo "Creating client '$REVOKE_CLIENT' for revocation testing..."
 REVOKE_CREATE_OUTPUT="/tmp/revoke-create-output.log"
+# A symlink at the output path must be replaced, not followed
+echo "untouched" >/root/symlink-target
+ln -sf /root/symlink-target "/root/$REVOKE_CLIENT.ovpn"
 (bash /opt/openvpn-install.sh client add "$REVOKE_CLIENT" --cert-days 3650) 2>&1 | tee "$REVOKE_CREATE_OUTPUT" || true
+if [ -L "/root/$REVOKE_CLIENT.ovpn" ] || [ "$(cat /root/symlink-target)" != "untouched" ]; then
+	echo "FAIL: Client config was written through a symlink"
+	exit 1
+fi
+echo "PASS: Client config replaces a symlink instead of following it"
 
 if [ -f "/root/$REVOKE_CLIENT.ovpn" ]; then
 	echo "PASS: Client '$REVOKE_CLIENT' created successfully"
