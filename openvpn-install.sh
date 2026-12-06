@@ -171,6 +171,37 @@ run_cmd_fatal() {
 	fi
 }
 
+# On a fresh server, cloud-init or unattended-upgrades may still be using apt.
+# apt-get install and remove wait for the dpkg lock with DPkg::Lock::Timeout.
+# apt-get update fails at once when another process holds the package lists
+# lock, so waitForApt runs before it.
+APT_LOCK_TIMEOUT=300
+
+# Succeeds while a process holds an fcntl lock on the file, as apt and dpkg do.
+# /proc/locks lists these locks by inode, so this needs no extra tools.
+isFileLocked() {
+	local inode
+	inode=$(stat -c %i "$1" 2>/dev/null) || return 1
+	# Fields: "1: POSIX ADVISORY WRITE <pid> <major>:<minor>:<inode> <start> <end>".
+	# Lines with "->" are processes waiting for the lock.
+	awk -v inode="$inode" '$2 != "->" { split($6, id, ":"); if (id[3] == inode) found = 1 } END { exit !found }' /proc/locks
+}
+
+waitForApt() {
+	local waited=0
+	while isFileLocked /var/lib/apt/lists/lock || isFileLocked /var/lib/dpkg/lock-frontend; do
+		if ((waited >= APT_LOCK_TIMEOUT)); then
+			log_warn "Another process still holds the apt lock after ${APT_LOCK_TIMEOUT}s, continuing anyway"
+			return
+		fi
+		if ((waited == 0)); then
+			log_info "Waiting for another package manager (such as cloud-init or unattended-upgrades) to finish..."
+		fi
+		sleep 5
+		waited=$((waited + 5))
+	done
+}
+
 # =============================================================================
 # CLI Configuration
 # =============================================================================
@@ -2216,8 +2247,9 @@ function installOpenVPNRepo() {
 			run_cmd_fatal "Removing existing OpenVPN repository configuration" rm -f "$repo_list"
 		fi
 
+		waitForApt
 		run_cmd_fatal "Update package lists" apt-get update
-		run_cmd_fatal "Installing prerequisites" apt-get install -y ca-certificates curl
+		run_cmd_fatal "Installing prerequisites" apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" install -y ca-certificates curl
 
 		# The OpenVPN repository does not publish packages for every Debian and
 		# Ubuntu suite. This commonly affects Debian testing and unstable.
@@ -2249,6 +2281,7 @@ function installOpenVPNRepo() {
 		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/openvpn-repo-public.asc] ${repo_url} ${VERSION_CODENAME} main" >"$repo_list"
 
 		log_info "Updating package lists with new repository..."
+		waitForApt
 		run_cmd_fatal "Update package lists" apt-get update
 
 		log_info "OpenVPN official repository configured"
@@ -2292,7 +2325,7 @@ function installUnbound() {
 	# Install Unbound if not present
 	if [[ ! -e /etc/unbound/unbound.conf ]]; then
 		if [[ $OS =~ (debian|ubuntu) ]]; then
-			run_cmd_fatal "Installing Unbound" apt-get install -y unbound
+			run_cmd_fatal "Installing Unbound" apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" install -y unbound
 		elif [[ $OS =~ (centos|oracle) ]]; then
 			run_cmd_fatal "Installing Unbound" yum install -y unbound
 		elif [[ $OS =~ (fedora|amzn2023) ]]; then
@@ -3132,7 +3165,7 @@ function installOpenVPN() {
 			fi
 		fi
 		if [[ $OS =~ (debian|ubuntu) ]]; then
-			run_cmd_fatal "Installing OpenVPN" apt-get install -y openvpn "${firewall_packages[@]}" openssl curl ca-certificates tar dnsutils socat
+			run_cmd_fatal "Installing OpenVPN" apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" install -y openvpn "${firewall_packages[@]}" openssl curl ca-certificates tar dnsutils socat
 		elif [[ $OS == 'centos' ]]; then
 			run_cmd_fatal "Installing OpenVPN" yum install -y openvpn "${firewall_packages[@]}" openssl ca-certificates curl tar bind-utils socat 'policycoreutils-python*'
 		elif [[ $OS == 'oracle' ]]; then
@@ -5101,7 +5134,7 @@ function removeUnbound() {
 		run_cmd "Stopping Unbound" systemctl stop unbound
 
 		if [[ $OS =~ (debian|ubuntu) ]]; then
-			run_cmd "Removing Unbound" apt-get remove --purge -y unbound
+			run_cmd "Removing Unbound" apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" remove --purge -y unbound
 		elif [[ $OS == 'arch' ]]; then
 			run_cmd "Removing Unbound" pacman --noconfirm -R unbound
 		elif [[ $OS =~ (centos|oracle) ]]; then
@@ -5209,7 +5242,7 @@ function removeOpenVPN() {
 
 		log_info "Removing OpenVPN package..."
 		if [[ $OS =~ (debian|ubuntu) ]]; then
-			run_cmd "Removing OpenVPN" apt-get remove --purge -y openvpn
+			run_cmd "Removing OpenVPN" apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" remove --purge -y openvpn
 			# Remove OpenVPN official repository and GPG key
 			if [[ -e /etc/apt/sources.list.d/openvpn-aptrepo.list ]]; then
 				run_cmd "Removing OpenVPN repo" rm /etc/apt/sources.list.d/openvpn-aptrepo.list
@@ -5217,6 +5250,7 @@ function removeOpenVPN() {
 			if [[ -e /etc/apt/keyrings/openvpn-repo-public.asc ]]; then
 				run_cmd "Removing OpenVPN GPG key" rm /etc/apt/keyrings/openvpn-repo-public.asc
 			fi
+			waitForApt
 			run_cmd_fatal "Updating package lists" apt-get update
 		elif [[ $OS == 'arch' ]]; then
 			run_cmd "Removing OpenVPN" pacman --noconfirm -R openvpn
