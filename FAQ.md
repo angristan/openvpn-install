@@ -100,15 +100,15 @@ When a chain drops by default (`policy drop`), the script warns during installat
 
 ```nft
 chain input {
-	udp dport 1194 accept
-	iifname "tun*" accept
-	# ... your other rules
+    udp dport 1194 accept
+    iifname "tun*" accept
+    # ... your other rules
 }
 
 chain forward {
-	iifname "tun*" accept
-	oifname "tun*" ct state established,related accept
-	# ... your other rules
+    iifname "tun*" accept
+    oifname "tun*" ct state established,related accept
+    # ... your other rules
 }
 ```
 
