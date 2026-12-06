@@ -20,6 +20,11 @@ readonly EASYRSA_SHA256="308743bc9fe871b902d47dbe98d749daff3a05b27531684f02625ce
 # Set LOG_FILE="" to disable file logging
 VERBOSE=${VERBOSE:-0}
 LOG_FILE=${LOG_FILE:-openvpn-install.log}
+# The script changes directory during installation, so resolve a relative
+# log path now to keep every line in the same file.
+if [[ -n $LOG_FILE && $LOG_FILE != /* ]]; then
+	LOG_FILE="$PWD/$LOG_FILE"
+fi
 OUTPUT_FORMAT=${OUTPUT_FORMAT:-table} # table or json - json suppresses log output
 
 # Color definitions (disabled if not a terminal, unless FORCE_COLOR=1).
@@ -1876,6 +1881,7 @@ parse_args() {
 		--log)
 			[[ -z "${2:-}" ]] && log_fatal "--log requires an argument"
 			LOG_FILE="$2"
+			[[ $LOG_FILE != /* ]] && LOG_FILE="$PWD/$LOG_FILE"
 			shift 2
 			;;
 		--no-log)

@@ -240,6 +240,18 @@ else
 		/etc/openvpn/server/server-fingerprint
 	)
 fi
+# The script changes directory during install. The whole install must still
+# be logged to the file in the directory it was started from.
+if ! grep -q "\[CMD\] systemctl enable openvpn-server@server" /root/openvpn-install.log; then
+	echo "FAIL: /root/openvpn-install.log is missing the end of the install"
+	tail -5 /root/openvpn-install.log || true
+	exit 1
+fi
+if [ -e /etc/openvpn/server/easy-rsa/openvpn-install.log ]; then
+	echo "FAIL: Part of the install was logged to /etc/openvpn/server/easy-rsa/openvpn-install.log"
+	exit 1
+fi
+echo "PASS: The whole install is logged to /root/openvpn-install.log"
 # The .ovpn file contains the client's private key
 if [ "$(stat -c %a /root/testclient.ovpn)" != "600" ]; then
 	echo "FAIL: /root/testclient.ovpn should have mode 600, got $(stat -c %a /root/testclient.ovpn)"
@@ -1379,7 +1391,11 @@ else
 fi
 
 # Verify the log file doesn't contain the passphrase
-if [ -f /opt/openvpn-install.log ] && grep -q "$TEST_PASSPHRASE" /opt/openvpn-install.log; then
+if [ ! -s /root/openvpn-install.log ]; then
+	echo "FAIL: Log file /root/openvpn-install.log is missing or empty"
+	exit 1
+fi
+if grep -q "$TEST_PASSPHRASE" /root/openvpn-install.log; then
 	echo "FAIL: Passphrase was leaked in log file!"
 	exit 1
 else
