@@ -2276,7 +2276,7 @@ function warnAboutNftablesDropChains() {
 			log_warn "  nft insert rule $family $table $chain $PROTOCOL dport $PORT accept"
 			log_warn "  nft insert rule $family $table $chain iifname \"tun*\" accept"
 		else
-			# The OpenVPN forward chain runs first and still applies the access policy
+			# A drop in the OpenVPN forward chain is final, so the access policy still applies
 			log_warn "  nft insert rule $family $table $chain iifname \"tun*\" accept"
 			log_warn "  nft insert rule $family $table $chain oifname \"tun*\" ct state established,related accept"
 		fi

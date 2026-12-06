@@ -112,7 +112,7 @@ chain forward {
 }
 ```
 
-The script's own `forward` chain runs first, so its access policy still applies to VPN traffic.
+Unlike an `accept`, a `drop` is final in nftables, so the script's access policy still applies to VPN traffic.
 
 ---
 
