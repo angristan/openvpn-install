@@ -690,7 +690,7 @@ DCO was merged into the Linux kernel 6.16 (April 2025).
 
 The script's default cipher (AES-128-GCM) is DCO-compatible. On Linux, DCO works with both UDP and TCP. When DCO is available and the configuration is compatible, OpenVPN will automatically use it for improved performance.
 
-**Note:** DCO on the server speeds up the server side for every client. Clients don't need DCO, but they need OpenVPN 2.4 or newer. Each side only gets the speedup if it has DCO itself: OpenVPN supports DCO on Linux, FreeBSD and Windows, but not on macOS.
+**Note:** DCO on the server speeds up packet processing on the server for every client. Clients don't need DCO, but they need OpenVPN 2.4 or newer. Each side only gets the speedup if it has DCO itself: OpenVPN supports DCO on Linux, FreeBSD and Windows, but not on macOS.
 
 The script will display the DCO availability status during installation.
 
