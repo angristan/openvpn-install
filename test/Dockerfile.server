@@ -45,6 +45,9 @@ RUN if command -v apt-get >/dev/null; then \
         && zypper clean -a; \
     fi
 
+# Download packages in parallel when the installer runs dnf
+RUN if [ -f /etc/dnf/dnf.conf ]; then echo "max_parallel_downloads=10" >> /etc/dnf/dnf.conf; fi
+
 # Enable firewalld if requested (must be done after systemd is available)
 RUN if [ "$ENABLE_FIREWALLD" = "y" ] && command -v firewall-cmd >/dev/null; then \
         systemctl enable firewalld; \
