@@ -3244,11 +3244,11 @@ function installOpenVPN() {
 
 		# Check Data Channel Offload (DCO) availability
 		if isDCOAvailable; then
-			# Check if configuration is DCO-compatible (udp or udp6)
-			if [[ $PROTOCOL =~ ^udp ]] && [[ $CIPHER =~ (GCM|CHACHA20-POLY1305) ]]; then
+			# DCO needs an AEAD cipher. On Linux it works with both UDP and TCP.
+			if [[ $CIPHER =~ (GCM|CHACHA20-POLY1305) ]]; then
 				log_info "Data Channel Offload (DCO) is available and will be used for improved performance"
 			else
-				log_info "Data Channel Offload (DCO) is available but not enabled (requires UDP, AEAD cipher)"
+				log_info "Data Channel Offload (DCO) is available but not enabled (requires an AEAD cipher)"
 			fi
 		else
 			log_info "Data Channel Offload (DCO) is not available (requires OpenVPN 2.7 and Linux 6.16+, or the ovpn-dco kernel module)"

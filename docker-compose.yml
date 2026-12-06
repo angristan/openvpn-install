@@ -17,6 +17,7 @@ services:
     environment:
       ROUTE_INTERNET: ${ROUTE_INTERNET:-y}
       CLIENT_TO_CLIENT: ${CLIENT_TO_CLIENT:-n}
+      PROTOCOL: ${PROTOCOL:-udp}
       LOCAL_NETWORKS: ${LOCAL_NETWORKS:-}
     sysctls:
       - net.ipv4.ip_forward=1

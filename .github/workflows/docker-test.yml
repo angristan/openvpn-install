@@ -114,6 +114,15 @@ jobs:
               name: tls-crypt-v2
               sig: crypt-v2
               key_file: tls-crypt-v2.key
+          # TCP transport, which also uses DCO on Linux
+          - os:
+              name: debian-13-tcp
+              image: debian:13
+              protocol: tcp
+            tls:
+              name: tls-crypt-v2
+              sig: crypt-v2
+              key_file: tls-crypt-v2.key
           # Fedora's nftables service loads /etc/sysconfig/nftables.conf
           - os:
               name: fedora-44-nftables
@@ -260,6 +269,7 @@ jobs:
             -e AUTH_MODE=${{ matrix.os.auth_mode || 'pki' }} \
             -e ROUTE_INTERNET=${{ matrix.os.route_internet || 'y' }} \
             -e CLIENT_TO_CLIENT=${{ matrix.os.client_to_client || 'n' }} \
+            -e PROTOCOL=${{ matrix.os.protocol || 'udp' }} \
             -e LOCAL_NETWORKS=${{ matrix.os.local_networks || '' }} \
             -e POLICY_E2E="$POLICY_E2E" \
             openvpn-server
