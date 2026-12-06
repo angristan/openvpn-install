@@ -314,8 +314,7 @@ show_uninstall_help() {
 		Usage: $SCRIPT_NAME uninstall [options]
 
 		Options:
-			-f, --force   Skip confirmation prompts. Removes Unbound only if the
-			              installer installed it.
+			-f, --force   Skip confirmation prompts (removes Unbound only if the installer installed it)
 
 		Examples:
 			$SCRIPT_NAME uninstall
