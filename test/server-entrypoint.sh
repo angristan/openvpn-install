@@ -8,12 +8,8 @@ echo "=== OpenVPN Server Container ==="
 
 # With VERBOSE=1, run_cmd pipes the command's output through tee. It must still
 # return the command's exit status, not tee's.
-# shellcheck disable=SC1091
-if (
-	export VERBOSE=1 LOG_FILE=/tmp/run-cmd-test.log FORCE_COLOR=0 OUTPUT_FORMAT=table
-	source /opt/openvpn-install.sh
-	run_cmd "Running false" false
-) >/dev/null 2>&1; then
+if VERBOSE=1 LOG_FILE=/tmp/run-cmd-test.log FORCE_COLOR=0 OUTPUT_FORMAT=table \
+	bash -c 'source /opt/openvpn-install.sh; run_cmd "Running false" false' >/dev/null 2>&1; then
 	echo "FAIL: run_cmd reported success for a failing command with VERBOSE=1"
 	exit 1
 fi
