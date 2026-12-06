@@ -1479,10 +1479,47 @@ fi
 
 echo "=== Management Interface Tests PASSED ==="
 
+# =====================================================
+# Test uninstall (last, the client has finished)
+# =====================================================
+echo ""
+echo "=== Testing Uninstall ==="
+
+# A .ovpn file that the installer did not generate must stay
+printf 'client\nremote vpn.example.com 1194\n' >/root/other-provider.ovpn
+
+# Without a terminal, a forced uninstall must not wait for an answer
+UNINSTALL_OUTPUT="/tmp/uninstall-output.log"
+if timeout 300 bash /opt/openvpn-install.sh uninstall --force </dev/null >"$UNINSTALL_OUTPUT" 2>&1; then
+	echo "PASS: uninstall --force finished without a terminal"
+else
+	echo "FAIL: uninstall --force failed or did not finish"
+	tail -30 "$UNINSTALL_OUTPUT"
+	exit 1
+fi
+
+if [ -e /etc/openvpn/server ] || systemctl is-active --quiet openvpn-server@server; then
+	echo "FAIL: OpenVPN is still installed or running after uninstall"
+	exit 1
+fi
+echo "PASS: OpenVPN server removed"
+
+if [ -e /root/testclient.ovpn ]; then
+	echo "FAIL: uninstall kept the generated /root/testclient.ovpn"
+	exit 1
+fi
+if [ ! -f /root/other-provider.ovpn ]; then
+	echo "FAIL: uninstall removed /root/other-provider.ovpn, which it did not generate"
+	exit 1
+fi
+echo "PASS: uninstall removed only the generated client configs"
+
+# The installer installed Unbound in this container, so --force removes it
+if command -v unbound >/dev/null || [ -e /etc/unbound ]; then
+	echo "FAIL: uninstall --force kept the Unbound package that the installer installed"
+	exit 1
+fi
+echo "PASS: uninstall --force removed Unbound"
+
 echo ""
 echo "=== All Tests PASSED ==="
-
-# Server tests complete - systemd keeps the container running via /sbin/init
-# OpenVPN service (openvpn-server@server) continues independently
-echo "Server tests complete. Container will remain running via systemd."
-echo "OpenVPN is managed by: systemctl status openvpn-server@server"
