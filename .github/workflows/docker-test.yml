@@ -123,6 +123,15 @@ jobs:
               name: tls-crypt-v2
               sig: crypt-v2
               key_file: tls-crypt-v2.key
+          # Ed25519 certificates with the oldest OpenSSL in the matrix (1.1.1)
+          - os:
+              name: rocky-8-ed25519
+              image: rockylinux/rockylinux:8
+              cert_type: ed25519
+            tls:
+              name: tls-crypt-v2
+              sig: crypt-v2
+              key_file: tls-crypt-v2.key
           # Fedora's nftables service loads /etc/sysconfig/nftables.conf
           - os:
               name: fedora-44-nftables
@@ -270,6 +279,7 @@ jobs:
             -e ROUTE_INTERNET=${{ matrix.os.route_internet || 'y' }} \
             -e CLIENT_TO_CLIENT=${{ matrix.os.client_to_client || 'n' }} \
             -e PROTOCOL=${{ matrix.os.protocol || 'udp' }} \
+            -e CERT_TYPE=${{ matrix.os.cert_type || 'ecdsa' }} \
             -e LOCAL_NETWORKS=${{ matrix.os.local_networks || '' }} \
             -e POLICY_E2E="$POLICY_E2E" \
             openvpn-server

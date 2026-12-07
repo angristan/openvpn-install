@@ -274,7 +274,7 @@ show_install_help() {
 			--cipher <cipher>     Data channel cipher (default: AES-128-GCM)
 				Ciphers: AES-128-GCM, AES-192-GCM, AES-256-GCM, AES-128-CBC,
 				AES-192-CBC, AES-256-CBC, CHACHA20-POLY1305
-			--cert-type <type>    Certificate type: ecdsa or rsa (default: ecdsa)
+			--cert-type <type>    Certificate type: ecdsa, ed25519 or rsa (default: ecdsa)
 			--cert-curve <curve>  ECDSA curve (default: prime256v1)
 				Curves: prime256v1, secp384r1, secp521r1
 			--rsa-bits <size>     RSA key size: 2048, 3072, 4096 (default: 2048)
@@ -512,7 +512,7 @@ readonly DNS_PROVIDERS=("system" "unbound" "cloudflare" "quad9" "quad9-uncensore
 readonly CIPHERS=("AES-128-GCM" "AES-192-GCM" "AES-256-GCM" "AES-128-CBC" "AES-192-CBC" "AES-256-CBC" "CHACHA20-POLY1305")
 
 # Certificate types (use strings)
-readonly CERT_TYPES=("ecdsa" "rsa")
+readonly CERT_TYPES=("ecdsa" "ed25519" "rsa")
 
 # ECDSA curves
 readonly CERT_CURVES=("prime256v1" "secp384r1" "secp521r1")
@@ -581,7 +581,7 @@ set_installation_defaults() {
 
 	# Derive CC_CIPHER from CERT_TYPE if not set
 	if [[ -z $CC_CIPHER ]]; then
-		if [[ $CERT_TYPE == "ecdsa" ]]; then
+		if [[ $CERT_TYPE == "ecdsa" || $CERT_TYPE == "ed25519" ]]; then
 			CC_CIPHER="TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256"
 		else
 			CC_CIPHER="TLS-ECDHE-RSA-WITH-AES-128-GCM-SHA256"
@@ -984,8 +984,8 @@ validate_configuration() {
 
 	# Validate CERT_TYPE
 	case "$CERT_TYPE" in
-	ecdsa | rsa) ;;
-	*) log_fatal "Invalid cert type: $CERT_TYPE. Must be 'ecdsa' or 'rsa'." ;;
+	ecdsa | ed25519 | rsa) ;;
+	*) log_fatal "Invalid cert type: $CERT_TYPE. Must be 'ecdsa', 'ed25519' or 'rsa'." ;;
 	esac
 
 	# Validate TLS_SIG
@@ -1383,8 +1383,8 @@ cmd_install() {
 		--cert-type)
 			[[ -z "${2:-}" ]] && log_fatal "--cert-type requires an argument"
 			case "$2" in
-			ecdsa | rsa) CERT_TYPE="$2" ;;
-			*) log_fatal "Invalid cert-type: $2. Use 'ecdsa' or 'rsa'." ;;
+			ecdsa | ed25519 | rsa) CERT_TYPE="$2" ;;
+			*) log_fatal "Invalid cert-type: $2. Use 'ecdsa', 'ed25519' or 'rsa'." ;;
 			esac
 			shift 2
 			;;
@@ -3005,9 +3005,10 @@ function installQuestions() {
 		log_prompt "Choose what kind of certificate you want to use:"
 		log_menu "   1) ECDSA (recommended)"
 		log_menu "   2) RSA"
+		log_menu "   3) Ed25519 (not supported by OpenVPN clients built with mbedTLS)"
 		local cert_type_choice
-		until [[ $cert_type_choice =~ ^[1-2]$ ]]; do
-			read -rp "Certificate key type [1-2]: " -e -i 1 cert_type_choice
+		until [[ $cert_type_choice =~ ^[1-3]$ ]]; do
+			read -rp "Certificate key type [1-3]: " -e -i 1 cert_type_choice
 		done
 		case $cert_type_choice in
 		1)
@@ -3022,11 +3023,14 @@ function installQuestions() {
 			log_prompt "Choose which size you want to use for the certificate's RSA key:"
 			select_from_array "RSA key size" RSA_KEY_SIZES "2048" RSA_KEY_SIZE
 			;;
+		3)
+			CERT_TYPE="ed25519"
+			;;
 		esac
 		log_menu ""
 		log_prompt "Choose which cipher you want to use for the control channel:"
 		local cc_labels cc_values
-		if [[ $CERT_TYPE == "ecdsa" ]]; then
+		if [[ $CERT_TYPE == "ecdsa" || $CERT_TYPE == "ed25519" ]]; then
 			cc_labels=("ECDHE-ECDSA-AES-128-GCM-SHA256 (recommended)" "ECDHE-ECDSA-AES-256-GCM-SHA384" "ECDHE-ECDSA-CHACHA20-POLY1305 (OpenVPN 2.5+)")
 			cc_values=("TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256" "TLS-ECDHE-ECDSA-WITH-AES-256-GCM-SHA384" "TLS-ECDHE-ECDSA-WITH-CHACHA20-POLY1305-SHA256")
 		else
@@ -3308,6 +3312,10 @@ function installOpenVPN() {
 		ecdsa)
 			echo "set_var EASYRSA_ALGO ec" >vars
 			echo "set_var EASYRSA_CURVE $CERT_CURVE" >>vars
+			;;
+		ed25519)
+			echo "set_var EASYRSA_ALGO ed" >vars
+			echo "set_var EASYRSA_CURVE ed25519" >>vars
 			;;
 		rsa)
 			echo "set_var EASYRSA_KEY_SIZE $RSA_KEY_SIZE" >vars
