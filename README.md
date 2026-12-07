@@ -333,7 +333,7 @@ DNS settings are pushed only when internet routing through the VPN is enabled.
 **Security Options:**
 
 - `--cipher <cipher>` - Data cipher (default: `AES-128-GCM`). Options: `AES-128-GCM`, `AES-192-GCM`, `AES-256-GCM`, `AES-128-CBC`, `AES-192-CBC`, `AES-256-CBC`, `CHACHA20-POLY1305`
-- `--cert-type <ecdsa|rsa>` - Certificate type (default: `ecdsa`)
+- `--cert-type <ecdsa|ed25519|rsa>` - Certificate type (default: `ecdsa`)
 - `--cert-curve <curve>` - ECDSA curve (default: `prime256v1`). Options: `prime256v1`, `secp384r1`, `secp521r1`
 - `--rsa-bits <2048|3072|4096>` - RSA key size (default: `2048`)
 - `--hmac <alg>` - HMAC algorithm (default: `SHA256`). Options: `SHA256`, `SHA384`, `SHA512`
@@ -487,9 +487,12 @@ OpenVPN 2.4 added support for ECDSA. Elliptic curve cryptography is faster, ligh
 This script provides:
 
 - ECDSA: `prime256v1`/`secp384r1`/`secp521r1` curves
+- Ed25519
 - RSA: `2048`/`3072`/`4096` bits keys
 
 It defaults to ECDSA with `prime256v1`.
+
+Ed25519 signatures do not depend on a random number for each signature, as ECDSA signatures do. But fewer clients support Ed25519. OpenVPN clients built with mbedTLS instead of OpenSSL cannot use Ed25519 certificates. Ed25519 certificates use the same control channel ciphers as ECDSA (`TLS-ECDHE-ECDSA-WITH-*`).
 
 OpenVPN uses `SHA-256` as the signature hash by default, and so does the script. It provides no other choice as of now.
 

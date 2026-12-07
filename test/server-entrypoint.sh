@@ -105,6 +105,8 @@ ROUTE_INTERNET="${ROUTE_INTERNET:-y}"
 CLIENT_TO_CLIENT="${CLIENT_TO_CLIENT:-n}"
 # PROTOCOL: udp or tcp
 PROTOCOL="${PROTOCOL:-udp}"
+# CERT_TYPE: ecdsa, ed25519 or rsa
+CERT_TYPE="${CERT_TYPE:-ecdsa}"
 LOCAL_NETWORKS="${LOCAL_NETWORKS:-}"
 POLICY_E2E="${POLICY_E2E:-}"
 
@@ -142,6 +144,7 @@ INSTALL_CMD+=(--subnet-ipv4 "$VPN_SUBNET_IPV4")
 INSTALL_CMD+=(--mtu 1400)
 INSTALL_CMD+=(--client testclient)
 INSTALL_CMD+=(--protocol "$PROTOCOL")
+INSTALL_CMD+=(--cert-type "$CERT_TYPE")
 
 if [ "$ROUTE_INTERNET" = "n" ]; then
 	INSTALL_CMD+=(--no-route-internet)
@@ -226,6 +229,15 @@ if command -v dpkg-query >/dev/null; then
 		exit 1
 	fi
 	echo "PASS: iptables is installed only for the iptables backend"
+fi
+
+if [ "$CERT_TYPE" = "ed25519" ]; then
+	if sed -n "/<cert>/,/<\/cert>/p" /root/testclient.ovpn | sed "1d;\$d" | openssl x509 -noout -text | grep -q "Public Key Algorithm: ED25519"; then
+		echo "PASS: Client certificate uses an Ed25519 key"
+	else
+		echo "FAIL: Client certificate does not use an Ed25519 key"
+		exit 1
+	fi
 fi
 
 # Verify all expected files were created
