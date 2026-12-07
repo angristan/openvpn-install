@@ -152,20 +152,24 @@ test_dns_resolution() {
 	# This verifies recursive DNS connectivity. Use an unsigned zone so the test
 	# does not depend on DNSSEC key retrieval over GitHub runner networks.
 	echo "$label: Testing DNS resolution via Unbound ($VPN_GATEWAY)..."
-	for i in $(seq 1 10); do
+	# Unbound caches a failed DNSSEC validation for 60 seconds (val-bogus-ttl),
+	# so keep retrying past that before failing
+	local attempt=0 deadline=$((SECONDS + 90))
+	while [ "$SECONDS" -lt "$deadline" ]; do
+		attempt=$((attempt + 1))
 		DIG_OUTPUT=$(dig @"$VPN_GATEWAY" "$test_name" +short +time=5 2>&1)
 		if [ -n "$DIG_OUTPUT" ] && ! echo "$DIG_OUTPUT" | grep -qi "timed out\|SERVFAIL\|connection refused"; then
 			success=true
 			break
 		fi
-		echo "DNS attempt $i failed:"
+		echo "DNS attempt $attempt failed:"
 		echo "$DIG_OUTPUT"
 		sleep 2
 	done
 	if [ "$success" = true ]; then
 		echo "PASS: DNS resolution through Unbound works"
 	else
-		echo "FAIL: DNS resolution through Unbound failed after 10 attempts"
+		echo "FAIL: DNS resolution through Unbound failed after $attempt attempts"
 		dig @"$VPN_GATEWAY" "$test_name" +time=5 || true
 		exit 1
 	fi
