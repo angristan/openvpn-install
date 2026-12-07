@@ -440,6 +440,9 @@ jobs:
           echo ""
           echo "=== openvpn-server@server.service journal ==="
           docker exec openvpn-server journalctl -u openvpn-server@server.service --no-pager -n 50 2>&1 || true
+          echo ""
+          echo "=== unbound.service journal ==="
+          docker exec openvpn-server journalctl -u unbound.service --no-pager -n 100 2>&1 || true
 
       - name: Show install script log
         if: always()
