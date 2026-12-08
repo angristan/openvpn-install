@@ -266,7 +266,7 @@ show_install_help() {
 		DNS Options:
 			--dns <provider>      DNS provider (default: cloudflare)
 				Providers: system, unbound, cloudflare, quad9, quad9-uncensored,
-				fdn, dnswatch, opendns, google, yandex, adguard, nextdns, custom
+				opendns, google, yandex, adguard, nextdns, custom
 			--dns-primary <ip>    Custom primary DNS (requires --dns custom)
 			--dns-secondary <ip>  Custom secondary DNS (optional)
 
@@ -474,8 +474,11 @@ requireNoOpenVPN() {
 # Parse DNS provider string to DNS number
 parse_dns_provider() {
 	case "$1" in
-	system | unbound | cloudflare | quad9 | quad9-uncensored | fdn | dnswatch | opendns | google | yandex | adguard | nextdns | custom)
+	system | unbound | cloudflare | quad9 | quad9-uncensored | opendns | google | yandex | adguard | nextdns | custom)
 		DNS="$1"
+		;;
+	fdn | dnswatch)
+		log_fatal "The $1 DNS provider was removed: its resolvers no longer serve the public reliably. See '$SCRIPT_NAME install --help' for valid providers."
 		;;
 	*) log_fatal "Invalid DNS provider: $1. See '$SCRIPT_NAME install --help' for valid providers." ;;
 	esac
@@ -506,7 +509,7 @@ parse_curve() {
 readonly PROTOCOLS=("udp" "tcp")
 
 # DNS providers (use string names)
-readonly DNS_PROVIDERS=("system" "unbound" "cloudflare" "quad9" "quad9-uncensored" "fdn" "dnswatch" "opendns" "google" "yandex" "adguard" "nextdns" "custom")
+readonly DNS_PROVIDERS=("system" "unbound" "cloudflare" "quad9" "quad9-uncensored" "opendns" "google" "yandex" "adguard" "nextdns" "custom")
 
 # Cipher options
 readonly CIPHERS=("AES-128-GCM" "AES-192-GCM" "AES-256-GCM" "AES-128-CBC" "AES-192-CBC" "AES-256-CBC" "CHACHA20-POLY1305")
@@ -975,11 +978,11 @@ validate_configuration() {
 
 	# Validate DNS. Split-tunnel installs do not push a DNS server.
 	case "$DNS" in
-	system | unbound | cloudflare | quad9 | quad9-uncensored | fdn | dnswatch | opendns | google | yandex | adguard | nextdns | custom) ;;
+	system | unbound | cloudflare | quad9 | quad9-uncensored | opendns | google | yandex | adguard | nextdns | custom) ;;
 	"")
 		[[ $ROUTE_INTERNET == "n" ]] || log_fatal "A DNS provider is required when internet routing is enabled."
 		;;
-	*) log_fatal "Invalid DNS provider: $DNS. Valid providers: system, unbound, cloudflare, quad9, quad9-uncensored, fdn, dnswatch, opendns, google, yandex, adguard, nextdns, custom" ;;
+	*) log_fatal "Invalid DNS provider: $DNS. Valid providers: system, unbound, cloudflare, quad9, quad9-uncensored, opendns, google, yandex, adguard, nextdns, custom" ;;
 	esac
 
 	# Validate CERT_TYPE
@@ -2861,7 +2864,7 @@ function installQuestions() {
 	if [[ $ROUTE_INTERNET == "y" ]]; then
 		log_menu ""
 		log_prompt "What DNS resolvers do you want to use with the VPN?"
-		local dns_labels=("Current system resolvers (from /etc/resolv.conf)" "Self-hosted DNS Resolver (Unbound)" "Cloudflare (Anycast: worldwide)" "Quad9 (Anycast: worldwide)" "Quad9 uncensored (Anycast: worldwide)" "FDN (France)" "DNS.WATCH (Germany)" "OpenDNS (Anycast: worldwide)" "Google (Anycast: worldwide)" "Yandex Basic (Russia)" "AdGuard DNS (Anycast: worldwide)" "NextDNS (Anycast: worldwide)" "Custom")
+		local dns_labels=("Current system resolvers (from /etc/resolv.conf)" "Self-hosted DNS Resolver (Unbound)" "Cloudflare (Anycast: worldwide)" "Quad9 (Anycast: worldwide except France)" "Quad9 uncensored (Anycast: worldwide except France)" "OpenDNS (Anycast: worldwide except France and Portugal)" "Google (Anycast: worldwide)" "Yandex Basic (Russia)" "AdGuard DNS (Anycast: worldwide)" "NextDNS (Anycast: worldwide)" "Custom")
 		local dns_valid=false
 		until [[ $dns_valid == true ]]; do
 			select_with_labels "DNS" dns_labels DNS_PROVIDERS "cloudflare" DNS
@@ -3506,26 +3509,6 @@ topology subnet" >>/etc/openvpn/server/server.conf
 			if [[ $CLIENT_IPV6 == 'y' ]]; then
 				echo 'push "dhcp-option DNS 2620:fe::10"' >>/etc/openvpn/server/server.conf
 				echo 'push "dhcp-option DNS 2620:fe::fe:10"' >>/etc/openvpn/server/server.conf
-			fi
-			;;
-		fdn)
-			if [[ $CLIENT_IPV4 == 'y' ]]; then
-				echo 'push "dhcp-option DNS 80.67.169.40"' >>/etc/openvpn/server/server.conf
-				echo 'push "dhcp-option DNS 80.67.169.12"' >>/etc/openvpn/server/server.conf
-			fi
-			if [[ $CLIENT_IPV6 == 'y' ]]; then
-				echo 'push "dhcp-option DNS 2001:910:800::40"' >>/etc/openvpn/server/server.conf
-				echo 'push "dhcp-option DNS 2001:910:800::12"' >>/etc/openvpn/server/server.conf
-			fi
-			;;
-		dnswatch)
-			if [[ $CLIENT_IPV4 == 'y' ]]; then
-				echo 'push "dhcp-option DNS 84.200.69.80"' >>/etc/openvpn/server/server.conf
-				echo 'push "dhcp-option DNS 84.200.70.40"' >>/etc/openvpn/server/server.conf
-			fi
-			if [[ $CLIENT_IPV6 == 'y' ]]; then
-				echo 'push "dhcp-option DNS 2001:1608:10:25::1c04:b12f"' >>/etc/openvpn/server/server.conf
-				echo 'push "dhcp-option DNS 2001:1608:10:25::9249:d69b"' >>/etc/openvpn/server/server.conf
 			fi
 			;;
 		opendns)
