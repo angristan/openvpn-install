@@ -29,7 +29,7 @@ For client renewals, a new `.ovpn` file will be generated that you need to distr
 
 **Q:** How do I check for DNS leaks?
 
-**A:** Go to [browserleaks.com](https://browserleaks.com/dns) or [ipleak.net](https://ipleak.net/) (both perform IPv4 and IPv6 check) with your browser. Your IP should not show up (test without and without the VPN). The DNS servers should be the ones you selected during the setup, not your IP address nor your ISP's DNS servers' addresses.
+**A:** Go to [browserleaks.com](https://browserleaks.com/dns) or [ipleak.net](https://ipleak.net/) (both perform IPv4 and IPv6 check) with your browser. Your IP should not show up (test with and without the VPN). The DNS servers should be the ones you selected during the setup, not your IP address nor your ISP's DNS servers' addresses. [AnonymFlow's DNS leak test](https://www.anonymflow.com/en/tools/dns-leak-test) is a third option: it lists each resolver that answered its lookups and flags any that sits outside the country your connection exits from.
 
 ---
 
